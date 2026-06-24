@@ -10,6 +10,7 @@ import type { GameContext } from '../core/context';
 import type { CardInstance } from '../card/instance';
 import type { Character } from '../character/base';
 import type { PlayerPrompt, ChoiceResult, PromptHandler } from '../core/prompt';
+import type { TurnStartedEvent, TurnEndedEvent } from '../events';
 
 export class BattleEngine {
   private ctx: GameContext;
@@ -17,6 +18,14 @@ export class BattleEngine {
 
   constructor(ctx: GameContext) {
     this.ctx = ctx;
+
+    // Log turn start/end messages
+    this.ctx.event_bus.subscribe('turn_started', (e: TurnStartedEvent) => {
+      ctx.log(`—— 第 ${e.turnNumber} 回合 · ${e.character.name}的回合开始 ——`);
+    });
+    this.ctx.event_bus.subscribe('turn_ended', (e: TurnEndedEvent) => {
+      ctx.log(`—— 第 ${e.turnNumber} 回合 · ${e.character.name}的回合结束 ——`);
+    });
   }
 
   /** Inject the UI layer's prompt handler. */
@@ -30,6 +39,11 @@ export class BattleEngine {
     this.ctx.battle_state.turnNumber = 1;
 
     this.ctx.event_bus.publish({ type: 'battle_started' });
+    this.ctx.event_bus.publish({
+      type: 'turn_started',
+      turnNumber: this.ctx.battle_state.turnNumber,
+      character: this.ctx.player,
+    });
 
     this.ctx.player.drawPile = this.ctx.random.shuffle(this.ctx.player.drawPile);
 

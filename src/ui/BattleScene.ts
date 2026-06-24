@@ -1,0 +1,321 @@
+import { Container } from 'pixi.js';
+import { BattlePhase } from '../battle/state';
+import { TargetType } from '../card/enums';
+import { BattleEngine } from '../battle/engine';
+import type { GameContext } from '../core/context';
+import type { CardInstance } from '../card/instance';
+import type { Character } from '../character/base';
+import { PlayerStats } from './components/PlayerStats';
+import { EnemyStats } from './components/EnemyStats';
+import { BattleLog } from './components/BattleLog';
+import { HandArea } from './components/HandArea';
+import { EndTurnButton } from './components/EndTurnButton';
+import { TargetOverlay } from './components/TargetOverlay';
+import { ChoiceModal } from './components/ChoiceModal';
+import { GameOverScreen } from './components/GameOverScreen';
+import type { PlayerPrompt, ChoiceResult } from '../core/prompt';
+
+export type DirtyArea =
+  | 'player_stats'
+  | 'enemy_stats'
+  | 'hand'
+  | 'log'
+  | 'modal';
+
+export class BattleScene {
+  readonly container: Container;
+  readonly enemyArea: Container;
+  readonly playerArea: Container;
+  readonly hudLayer: Container;
+  readonly modalLayer: Container;
+
+  private ctx: GameContext | null = null;
+  private engine: BattleEngine | null = null;
+  private dirtyFlags = new Set<DirtyArea>();
+
+  // Components
+  private playerStats: PlayerStats;
+  private enemyPanels: EnemyStats[] = [];
+  private battleLog: BattleLog;
+  private handArea: HandArea;
+  private endTurnBtn: EndTurnButton;
+  private targetOverlay: TargetOverlay;
+  private choiceModal: ChoiceModal;
+  private gameOverScreen: GameOverScreen;
+
+  // Interaction state
+  private pendingCard: CardInstance | null = null;
+
+  constructor() {
+    this.container = new Container();
+
+    this.enemyArea = new Container();
+    this.enemyArea.x = 200;
+    this.enemyArea.y = 40;
+    this.playerArea = new Container();
+    this.hudLayer = new Container();
+    this.modalLayer = new Container();
+
+    this.container.addChild(this.enemyArea);
+    this.container.addChild(this.playerArea);
+    this.container.addChild(this.hudLayer);
+    this.container.addChild(this.modalLayer);
+
+    // Phase 3 components
+    this.playerStats = new PlayerStats();
+    this.playerArea.addChild(this.playerStats);
+
+    this.battleLog = new BattleLog();
+    this.hudLayer.addChild(this.battleLog);
+
+    // Phase 4 component
+    this.handArea = new HandArea();
+    this.handArea.onCardClick = (card) => this.handleCardClick(card);
+    this.playerArea.addChild(this.handArea);
+
+    // Phase 5 components
+    this.endTurnBtn = new EndTurnButton();
+    this.endTurnBtn.onClick = () => this.handleEndTurn();
+    this.hudLayer.addChild(this.endTurnBtn);
+
+    this.targetOverlay = new TargetOverlay();
+    this.targetOverlay.onTargetSelected = (target) => this.handleTargetSelected(target);
+    this.targetOverlay.onCancel = () => this.cancelTargeting();
+    this.modalLayer.addChild(this.targetOverlay);
+
+    // Phase 6 component
+    this.choiceModal = new ChoiceModal();
+    this.modalLayer.addChild(this.choiceModal);
+
+    // Phase 7 component
+    this.gameOverScreen = new GameOverScreen();
+    this.modalLayer.addChild(this.gameOverScreen);
+
+    // Keyboard shortcuts
+    this.setupKeyboard();
+  }
+
+  get gameCtx(): GameContext {
+    if (!this.ctx) throw new Error('BattleScene: context not set');
+    return this.ctx;
+  }
+
+  setContext(ctx: GameContext): void {
+    this.ctx = ctx;
+
+    // Hook log
+    const uiLog = this.battleLog;
+    const originalLog = ctx.log;
+    ctx.log = (msg: string) => {
+      originalLog.call(ctx, msg);
+      uiLog.push(msg);
+    };
+  }
+
+  /** Must be called before any interaction. */
+  setEngine(engine: BattleEngine): void {
+    this.engine = engine;
+
+    // Register prompt handler for PendingChoiceAction
+    engine.setPromptHandler(async (prompt: PlayerPrompt): Promise<ChoiceResult> => {
+      return this.choiceModal.showPrompt(prompt);
+    });
+  }
+
+  markDirty(area: DirtyArea): void {
+    this.dirtyFlags.add(area);
+  }
+
+  update(): void {
+    if (this.dirtyFlags.size === 0 || !this.ctx) return;
+
+    for (const flag of this.dirtyFlags) {
+      switch (flag) {
+        case 'player_stats':
+          this.refreshPlayerStats();
+          break;
+        case 'enemy_stats':
+          this.refreshEnemyStats();
+          break;
+        case 'hand':
+          this.refreshHand();
+          break;
+        case 'log':
+          this.refreshLog();
+          break;
+        case 'modal':
+          this.refreshModal();
+          break;
+      }
+    }
+    this.dirtyFlags.clear();
+
+    // Update button enabled state based on current phase
+    this.endTurnBtn.enabled = this.ctx.battle_state.isPlayerTurn;
+  }
+
+  // ── Refresh implementations ──────────────────────────────
+
+  private refreshPlayerStats(): void {
+    this.playerStats.refresh(this.ctx!.player);
+  }
+
+  private refreshEnemyStats(): void {
+    const enemies = this.ctx!.enemies;
+
+    if (this.enemyPanels.length !== enemies.length) {
+      this.enemyArea.removeChildren();
+      this.enemyPanels = [];
+      for (let i = 0; i < enemies.length; i++) {
+        const panel = new EnemyStats(enemies[i]!);
+        panel.x = i * 290;
+        panel.y = 0;
+        this.enemyArea.addChild(panel);
+        this.enemyPanels.push(panel);
+      }
+    }
+
+    for (const panel of this.enemyPanels) {
+      panel.refresh();
+    }
+  }
+
+  private refreshHand(): void {
+    const ctx = this.ctx!;
+    this.handArea.refresh(ctx.player.hand, ctx.player.energy);
+  }
+
+  private refreshLog(): void {
+    this.battleLog.refresh();
+  }
+
+  private refreshModal(): void {
+    const ctx = this.ctx!;
+    if (!ctx.battle_state.isBattleOver) return;
+
+    const phase = ctx.battle_state.phase;
+    if (phase === BattlePhase.VICTORY) {
+      this.gameOverScreen.show('victory', ctx.battle_state.turnNumber);
+    } else if (phase === BattlePhase.DEFEAT) {
+      this.gameOverScreen.show('defeat', ctx.battle_state.turnNumber);
+    }
+  }
+
+  // ── Card interaction ─────────────────────────────────────
+
+  private handleCardClick(card: CardInstance): void {
+    if (!this.ctx || !this.engine) return;
+    if (!this.ctx.battle_state.isPlayerTurn) return;
+    if (!card.definition.playable) return;
+    if (card.currentCost > this.ctx.player.energy) return;
+
+    const tt = card.definition.targetType;
+
+    // Cards that need enemy target selection
+    if (tt === TargetType.SINGLE_ENEMY) {
+      this.startTargeting(card);
+      return;
+    }
+
+    // Direct play (SELF, ALL_ENEMIES, RANDOM_ENEMY, NONE)
+    this.playCardDirect(card);
+  }
+
+  private startTargeting(card: CardInstance): void {
+    this.pendingCard = card;
+    const alive = this.ctx!.enemies.filter((e) => e.isAlive);
+    if (alive.length === 0) return;
+    if (alive.length === 1) {
+      // Auto-select the only enemy
+      this.handleTargetSelected(alive[0]!);
+      return;
+    }
+
+    this.targetOverlay.show(alive);
+    this.targetOverlay.layoutEnemyHighlights(this.enemyArea.x, this.ctx!.enemies.length);
+
+    // Dim the hand area
+    this.handArea.alpha = 0.4;
+  }
+
+  private handleTargetSelected(target: Character): void {
+    if (!this.pendingCard || !this.engine) return;
+    this.targetOverlay.hide();
+    this.handArea.alpha = 1;
+    const card = this.pendingCard;
+    this.pendingCard = null;
+    this.playCardDirect(card, target);
+  }
+
+  private cancelTargeting(): void {
+    this.pendingCard = null;
+    this.targetOverlay.hide();
+    this.handArea.alpha = 1;
+  }
+
+  private async playCardDirect(
+    card: CardInstance,
+    target: Character | null = null,
+  ): Promise<void> {
+    if (!this.engine) return;
+    try {
+      await this.engine.playCard(card, target);
+      // After playCard returns, events have been fired.
+      // Mark everything dirty to ensure full refresh.
+      this.markDirty('player_stats');
+      this.markDirty('enemy_stats');
+      this.markDirty('hand');
+      this.markDirty('log');
+    } catch (err) {
+      console.error('Error playing card:', err);
+    }
+  }
+
+  // ── End turn ─────────────────────────────────────────────
+
+  private handleEndTurn(): void {
+    if (!this.engine) return;
+    if (!this.ctx!.battle_state.isPlayerTurn) return;
+    this.engine.endPlayerTurn();
+    // After endPlayerTurn returns, enemy turns have executed
+    // and startPlayerTurn has been called (if battle isn't over).
+    // Events have fired → dirty flags set → ticker refreshes.
+  }
+
+  // ── Keyboard shortcuts ───────────────────────────────────
+
+  private setupKeyboard(): void {
+    window.addEventListener('keydown', (e) => {
+      if (!this.ctx || !this.engine) return;
+
+      // Escape to cancel targeting
+      if (e.key === 'Escape') {
+        if (this.pendingCard) {
+          this.cancelTargeting();
+        }
+        return;
+      }
+
+      // 'E' or 'e' to end turn
+      if (e.key === 'e' || e.key === 'E') {
+        // Only if not typing in an input
+        if (e.target === document.body) {
+          this.handleEndTurn();
+        }
+        return;
+      }
+
+      // Number keys 1-9 to play cards
+      if (this.ctx.battle_state.isPlayerTurn && !this.pendingCard) {
+        const num = parseInt(e.key);
+        if (num >= 1 && num <= 9) {
+          const hand = this.ctx.player.hand;
+          if (num <= hand.length) {
+            const card = hand[num - 1]!;
+            this.handleCardClick(card);
+          }
+        }
+      }
+    });
+  }
+}

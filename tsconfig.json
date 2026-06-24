@@ -10,11 +10,8 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "target": "esnext",
-    "types": ["node"],
-    // For nodejs:
-    // "lib": ["esnext"],
-    // "types": ["node"],
-    // and npm install -D @types/node
+    "types": [],
+    "lib": ["esnext", "dom"],
 
     // Other Outputs
     "sourceMap": true,

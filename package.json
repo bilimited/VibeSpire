@@ -8,7 +8,7 @@
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "dev:ui": "vite",
-    "build:ui": "vue-tsc --noEmit && vite build"
+    "build:ui": "vite build"
   },
   "keywords": [],
   "author": "",
@@ -16,16 +16,14 @@
   "type": "module",
   "dependencies": {
     "chalk": "^5.4.1",
-    "readline-sync": "^1.4.10",
-    "vue": "^3.5.38"
+    "pixi.js": "^8.14.0",
+    "readline-sync": "^1.4.10"
   },
   "devDependencies": {
     "@types/node": "^25.9.1",
     "@types/readline-sync": "^1.4.8",
-    "@vitejs/plugin-vue": "^6.0.7",
     "tsx": "^4.19.0",
     "typescript": "^6.0.3",
-    "vite": "^8.1.0",
-    "vue-tsc": "^3.3.5"
+    "vite": "^8.1.0"
   }
 }
