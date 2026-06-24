@@ -125,10 +125,14 @@ export class ChoiceModal extends Container {
   }
 
   private updateSelectionVisual(): void {
-    // Update card alpha for visual feedback
+    // Update card alpha for visual feedback.
+    // Use availableCards.indexOf() to resolve the correct index, because
+    // CardContainer.setHovered() reorders the display list (moves hovered
+    // cards to the top), so children[] position ≠ availableCards position.
     for (let i = 0; i < this.cardArea.children.length; i++) {
       const child = this.cardArea.children[i] as CardContainer;
-      child.setSelected(!this.selectedIndices.has(i));
+      const cardIdx = this.availableCards.indexOf(child.card);
+      child.setSelected(cardIdx >= 0 && this.selectedIndices.has(cardIdx));
     }
 
     // Update count text
