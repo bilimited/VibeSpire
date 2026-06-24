@@ -1,0 +1,115 @@
+import { CardZone } from '../card/enums';
+import type { CardInstance } from '../card/instance';
+import type { Power, PowerRemoveReason } from '../power/base';
+import type { GameContext } from '../core/context';
+import type { AnyGameEvent } from '../events';
+
+export abstract class Character {
+  name: string;
+  hp: number;
+  maxHp: number;
+  block: number = 0;
+  energy: number = 0;
+  maxEnergy: number = 3;
+  powers: Power[] = [];
+  drawPile: CardInstance[] = [];
+  hand: CardInstance[] = [];
+  discardPile: CardInstance[] = [];
+  exhaustPile: CardInstance[] = [];
+  removedPile: CardInstance[] = [];
+  limbo: CardInstance[] = [];
+
+  constructor(name: string, hp: number, maxHp: number) {
+    this.name = name;
+    this.hp = hp;
+    this.maxHp = maxHp;
+  }
+
+  get isAlive(): boolean {
+    return this.hp > 0;
+  }
+
+  getCardsInZone(zone: CardZone): CardInstance[] {
+    switch (zone) {
+      case CardZone.DRAW_PILE: return this.drawPile;
+      case CardZone.HAND: return this.hand;
+      case CardZone.DISCARD_PILE: return this.discardPile;
+      case CardZone.EXHAUST_PILE: return this.exhaustPile;
+      case CardZone.REMOVED: return this.removedPile;
+      case CardZone.LIMBO: return this.limbo;
+      default:
+        throw new Error(`Unsupported zone: ${zone}`);
+    }
+  }
+
+  /** Unified card movement. All card transfers should go through this method. */
+  moveCard(card: CardInstance, fromZone: CardZone, toZone: CardZone): void {
+    const fromList = this.getCardsInZone(fromZone);
+    const idx = fromList.indexOf(card);
+    if (idx !== -1) fromList.splice(idx, 1);
+    card.zone = toZone;
+    const toList = this.getCardsInZone(toZone);
+    toList.push(card);
+  }
+
+  /** Apply a Power. Same-type powers stack by default. */
+  applyPower(power: Power, ctx: GameContext): void {
+    const existing = this.getPower(power.powerId);
+    if (existing) {
+      existing.onStack(ctx, power.amount);
+    } else {
+      this.powers.push(power);
+      power.owner = this;
+      power.onApply(ctx);
+      const handler = (event: AnyGameEvent) => power.onEvent(ctx, event);
+      power.eventHandler = handler;
+      ctx.event_bus.subscribeAll(handler);
+    }
+  }
+
+  /** Remove a Power. Unwires it from the EventBus. */
+  removePower(power: Power, ctx: GameContext, reason: PowerRemoveReason): void {
+    const idx = this.powers.indexOf(power);
+    if (idx !== -1) {
+      if (power.owner) {
+        ctx.log(`${power.owner.name}的${power.name} 效果结束`);
+      }
+      this.powers.splice(idx, 1);
+      if (power.eventHandler) {
+        ctx.event_bus.unsubscribeAll(power.eventHandler);
+        power.eventHandler = null;
+      }
+      power.onRemove(ctx, reason);
+    }
+  }
+
+  /** Find a Power by its unique powerId. */
+  getPower(powerId: string): Power | null {
+    return this.powers.find(p => p.powerId === powerId) ?? null;
+  }
+
+  hasPower(powerId: string): boolean {
+    return this.getPower(powerId) !== null;
+  }
+
+  onTurnStart(ctx: GameContext): void {
+    let retain = false;
+    for (const p of [...this.powers]) {
+      p.onTurnStart(ctx);
+      if (p.shouldRetainBlock(ctx)) {
+        retain = true;
+        break;
+      }
+    }
+
+    if (!retain) {
+      this.block = 0;
+    }
+  }
+
+  onTurnEnd(ctx: GameContext): void {
+    for (const p of [...this.powers]) {
+      p.onTurnEnd(ctx);
+    }
+  }
+}

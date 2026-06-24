@@ -1,0 +1,24 @@
+export enum CardType {
+  ATTACK = 'ATTACK',
+  SKILL = 'SKILL',
+  POWER = 'POWER',
+  STATUS = 'STATUS',
+  CURSE = 'CURSE',
+}
+
+export enum TargetType {
+  NONE = 'NONE',
+  SELF = 'SELF',
+  SINGLE_ENEMY = 'SINGLE_ENEMY',
+  ALL_ENEMIES = 'ALL_ENEMIES',
+  RANDOM_ENEMY = 'RANDOM_ENEMY',
+}
+
+export enum CardZone {
+  DRAW_PILE = 'DRAW_PILE',
+  HAND = 'HAND',
+  DISCARD_PILE = 'DISCARD_PILE',
+  EXHAUST_PILE = 'EXHAUST_PILE',
+  LIMBO = 'LIMBO',
+  REMOVED = 'REMOVED',
+}

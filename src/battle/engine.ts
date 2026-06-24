@@ -1,0 +1,219 @@
+import { BattlePhase } from './state';
+import { TargetType } from '../card/enums';
+import {
+  DrawCardsAction,
+  PlayCardAction,
+  DiscardCardAction,
+  ExhaustCardAction,
+} from '../actions';
+import type { GameContext } from '../core/context';
+import type { CardInstance } from '../card/instance';
+import type { Character } from '../character/base';
+import type { PlayerPrompt, ChoiceResult, PromptHandler } from '../core/prompt';
+
+export class BattleEngine {
+  private ctx: GameContext;
+  private promptHandler: PromptHandler | null = null;
+
+  constructor(ctx: GameContext) {
+    this.ctx = ctx;
+  }
+
+  /** Inject the UI layer's prompt handler. */
+  setPromptHandler(handler: PromptHandler): void {
+    this.promptHandler = handler;
+  }
+
+  /** Start the battle: shuffle deck, draw opening hand. */
+  start(): void {
+    this.ctx.battle_state.phase = BattlePhase.PLAYER_TURN;
+    this.ctx.battle_state.turnNumber = 1;
+
+    this.ctx.event_bus.publish({ type: 'battle_started' });
+
+    this.ctx.player.drawPile = this.ctx.random.shuffle(this.ctx.player.drawPile);
+
+    // Innate: move innate cards to the top of the draw pile so they are
+    // guaranteed in the opening hand (pop() draws from the end).
+    const innate = this.ctx.player.drawPile.filter(c => c.definition.innate);
+    const rest = this.ctx.player.drawPile.filter(c => !c.definition.innate);
+    this.ctx.player.drawPile = [...rest, ...innate];
+
+    this.ctx.action_queue.push(new DrawCardsAction(this.ctx.player, 5));
+    this.ctx.action_queue.runAll(this.ctx);
+  }
+
+  /** Player plays a card. Handles pending choices (e.g. "discard 2 cards"). */
+  async playCard(
+    card: CardInstance,
+    target: Character | Character[] | null = null,
+  ): Promise<void> {
+    // Rule hook: can play card?
+    for (const p of this.ctx.player.powers) {
+      if (!p.canPlayCard(this.ctx, card)) return;
+    }
+
+    if (!card.definition.playable) return;
+
+    if (card.currentCost > this.ctx.player.energy) return;
+
+    // Resolve target from card definition if not provided
+    let actualTarget: Character | Character[] | null = target;
+    if (actualTarget === null) {
+      const tt = card.definition.targetType;
+      const alive = this.ctx.enemies.filter(e => e.isAlive);
+      switch (tt) {
+        case TargetType.SELF:
+          actualTarget = this.ctx.player;
+          break;
+        case TargetType.SINGLE_ENEMY:
+          actualTarget = alive[0] ?? null;
+          break;
+        case TargetType.ALL_ENEMIES:
+          actualTarget = alive;
+          break;
+        case TargetType.RANDOM_ENEMY:
+          actualTarget = alive.length > 0 ? this.ctx.random.pick(alive) : null;
+          break;
+      }
+    }
+
+    if (actualTarget === null) return;
+
+    this.ctx.action_queue.push(
+      new PlayCardAction(card, this.ctx.player, actualTarget),
+    );
+    this.ctx.action_queue.runAll(this.ctx);
+
+    // Process any pending player choices spawned by card effects
+    await this.resolvePendingChoices();
+
+    this.checkBattleEnd();
+  }
+
+  /** End the player's turn. Discard hand, switch to enemy turn. */
+  endPlayerTurn(): void {
+    this.ctx.event_bus.publish({
+      type: 'turn_ended',
+      turnNumber: this.ctx.battle_state.turnNumber,
+      character: this.ctx.player,
+    });
+
+    this.ctx.player.onTurnEnd(this.ctx);
+
+    // Reset cost modifiers on all cards in hand
+    const handSnapshot = [...this.ctx.player.hand];
+    for (const card of handSnapshot) {
+      card.resetTurnModifiers();
+    }
+
+    // Phase A — Ethereal: exhaust cards with the ethereal keyword
+    for (const card of [...this.ctx.player.hand]) {
+      if (card.definition.ethereal) {
+        this.ctx.action_queue.push(new ExhaustCardAction(card, this.ctx.player));
+      }
+    }
+
+    // Phase B — Discard non-retain cards (retain cards stay in hand)
+    for (const card of [...this.ctx.player.hand]) {
+      if (!card.definition.retain && !card.definition.ethereal) {
+        this.ctx.action_queue.push(
+          new DiscardCardAction(card, this.ctx.player, 'turn_end'),
+        );
+      }
+    }
+    this.ctx.action_queue.runAll(this.ctx);
+
+    this.ctx.battle_state.phase = BattlePhase.ENEMY_TURN;
+    this.executeEnemyTurn();
+  }
+
+  /** Check victory / defeat conditions. */
+  checkBattleEnd(): void {
+    if (this.ctx.battle_state.isBattleOver) return;
+
+    if (!this.ctx.player.isAlive) {
+      this.ctx.battle_state.phase = BattlePhase.DEFEAT;
+      this.ctx.battle_state.isBattleOver = true;
+      this.ctx.event_bus.publish({ type: 'battle_ended', result: 'defeat' });
+    } else if (this.ctx.enemies.every(e => !e.isAlive)) {
+      this.ctx.battle_state.phase = BattlePhase.VICTORY;
+      this.ctx.battle_state.isBattleOver = true;
+      this.ctx.event_bus.publish({ type: 'battle_ended', result: 'victory' });
+    }
+  }
+
+  // ── Private ───────────────────────────────────────────
+
+  /** Loop through pending choices until the queue is clear. */
+  private async resolvePendingChoices(): Promise<void> {
+    while (this.ctx.action_queue.hasPendingChoice) {
+      const prompt = this.ctx.action_queue.currentPendingPrompt;
+      if (!prompt) break;
+      const result = await this.resolvePrompt(prompt);
+      this.ctx.action_queue.resolveChoice(result, this.ctx);
+      this.ctx.action_queue.runAll(this.ctx);
+    }
+  }
+
+  private async resolvePrompt(prompt: PlayerPrompt): Promise<ChoiceResult> {
+    if (!this.promptHandler) {
+      throw new Error(
+        'No prompt handler registered — call setPromptHandler()',
+      );
+    }
+    return await this.promptHandler(prompt);
+  }
+
+  /** Execute each alive enemy's turn in order. Cancels any pending choices. */
+  private executeEnemyTurn(): void {
+    const aliveEnemies = this.ctx.enemies.filter(e => e.isAlive);
+
+    for (const enemy of aliveEnemies) {
+      this.ctx.event_bus.publish({
+        type: 'turn_started',
+        turnNumber: this.ctx.battle_state.turnNumber,
+        character: enemy,
+      });
+
+      enemy.takeTurn(this.ctx);
+      this.ctx.action_queue.runAll(this.ctx);
+
+      // Auto-cancel pending choices during enemy turns
+      if (this.ctx.action_queue.hasPendingChoice) {
+        this.ctx.action_queue.cancelPending();
+      }
+
+      enemy.onTurnEnd(this.ctx);
+
+      this.ctx.event_bus.publish({
+        type: 'turn_ended',
+        turnNumber: this.ctx.battle_state.turnNumber,
+        character: enemy,
+      });
+
+      this.checkBattleEnd();
+      if (this.ctx.battle_state.isBattleOver) return;
+    }
+
+    if (!this.ctx.battle_state.isBattleOver) {
+      this.startPlayerTurn();
+    }
+  }
+
+  /** Begin a new player turn. */
+  private startPlayerTurn(): void {
+    this.ctx.battle_state.phase = BattlePhase.PLAYER_TURN;
+    this.ctx.battle_state.turnNumber += 1;
+
+    this.ctx.event_bus.publish({
+      type: 'turn_started',
+      turnNumber: this.ctx.battle_state.turnNumber,
+      character: this.ctx.player,
+    });
+
+    this.ctx.player.startTurn(this.ctx);
+    this.ctx.action_queue.push(new DrawCardsAction(this.ctx.player, 5));
+    this.ctx.action_queue.runAll(this.ctx);
+  }
+}
