@@ -439,21 +439,8 @@ export function buildBattle(): { ctx: GameContext; engine: BattleEngine } {
     new CardInstance(RECKLESS_CHARGE_DEF),
     new CardInstance(RAMPART_DEF),
     new CardInstance(THORNS_DEF),
-    new CardInstance(REGRET_DEF),
-    new CardInstance(BURN_DEF),
-    new CardInstance(BURN_DEF),
-    new CardInstance(BURN_DEF),
-    new CardInstance(TACTICIAN_DEF),
-    new CardInstance(REFLEX_DEF),
-    new CardInstance(ENLIGHTENMENT_DEF),
-    new CardInstance(SELF_DESTRUCT_DEF),
-    new CardInstance(FEEL_NO_PAIN_DEF),
-    new CardInstance(FIEND_FIRE_DEF),
-    new CardInstance(IMMOLATE_DEF),
-    new CardInstance(FATAL_STRIKE_DEF),
-    new CardInstance(WRAITH_FORM_DEF),
-    new CardInstance(CHARGING_DEFEND_DEF),
-    new CardInstance(BATTLE_PREP_DEF),
+    new CardInstance(BURNING_PACT_DEF),
+
   ];
 
   //for (const c of deck) c.owner = player;

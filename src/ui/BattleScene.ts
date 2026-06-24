@@ -10,6 +10,8 @@ import { EnemyStats } from './components/EnemyStats';
 import { BattleLog } from './components/BattleLog';
 import { HandArea } from './components/HandArea';
 import { EndTurnButton } from './components/EndTurnButton';
+import { PileButton } from './components/PileButton';
+import { PileViewerModal } from './components/PileViewerModal';
 import { TargetOverlay } from './components/TargetOverlay';
 import { ChoiceModal } from './components/ChoiceModal';
 import { GameOverScreen } from './components/GameOverScreen';
@@ -20,7 +22,8 @@ export type DirtyArea =
   | 'enemy_stats'
   | 'hand'
   | 'log'
-  | 'modal';
+  | 'modal'
+  | 'pile';
 
 export class BattleScene {
   readonly container: Container;
@@ -39,6 +42,10 @@ export class BattleScene {
   private battleLog: BattleLog;
   private handArea: HandArea;
   private endTurnBtn: EndTurnButton;
+  private drawPileBtn: PileButton;
+  private discardPileBtn: PileButton;
+  private exhaustPileBtn: PileButton;
+  private pileViewerModal: PileViewerModal;
   private targetOverlay: TargetOverlay;
   private choiceModal: ChoiceModal;
   private gameOverScreen: GameOverScreen;
@@ -77,6 +84,29 @@ export class BattleScene {
     this.endTurnBtn = new EndTurnButton();
     this.endTurnBtn.onClick = () => this.handleEndTurn();
     this.hudLayer.addChild(this.endTurnBtn);
+
+    // Pile viewer buttons (below BattleLog at y=385)
+    this.drawPileBtn = new PileButton('抽牌堆');
+    this.drawPileBtn.x = 20;
+    this.drawPileBtn.y = 385;
+    this.drawPileBtn.onClick = () => this.showPile('draw');
+    this.hudLayer.addChild(this.drawPileBtn);
+
+    this.discardPileBtn = new PileButton('弃牌堆');
+    this.discardPileBtn.x = 115;
+    this.discardPileBtn.y = 385;
+    this.discardPileBtn.onClick = () => this.showPile('discard');
+    this.hudLayer.addChild(this.discardPileBtn);
+
+    this.exhaustPileBtn = new PileButton('消耗堆');
+    this.exhaustPileBtn.x = 210;
+    this.exhaustPileBtn.y = 385;
+    this.exhaustPileBtn.onClick = () => this.showPile('exhaust');
+    this.hudLayer.addChild(this.exhaustPileBtn);
+
+    // Pile viewer modal
+    this.pileViewerModal = new PileViewerModal();
+    this.modalLayer.addChild(this.pileViewerModal);
 
     this.targetOverlay = new TargetOverlay();
     this.targetOverlay.onTargetSelected = (target) => this.handleTargetSelected(target);
@@ -146,6 +176,9 @@ export class BattleScene {
         case 'modal':
           this.refreshModal();
           break;
+        case 'pile':
+          this.refreshPileButtons();
+          break;
       }
     }
     this.dirtyFlags.clear();
@@ -187,6 +220,37 @@ export class BattleScene {
 
   private refreshLog(): void {
     this.battleLog.refresh();
+  }
+
+  private refreshPileButtons(): void {
+    if (!this.ctx) return;
+    const p = this.ctx.player;
+    this.drawPileBtn.setCount(p.drawPile.length);
+    this.discardPileBtn.setCount(p.discardPile.length);
+    this.exhaustPileBtn.setCount(p.exhaustPile.length);
+    this.exhaustPileBtn.visible = p.exhaustPile.length > 0;
+  }
+
+  private showPile(pile: 'draw' | 'discard' | 'exhaust'): void {
+    if (!this.ctx) return;
+    const player = this.ctx.player;
+    let cards: CardInstance[];
+    let title: string;
+    switch (pile) {
+      case 'draw':
+        cards = player.drawPile;
+        title = '抽牌堆';
+        break;
+      case 'discard':
+        cards = player.discardPile;
+        title = '弃牌堆';
+        break;
+      case 'exhaust':
+        cards = player.exhaustPile;
+        title = '消耗堆';
+        break;
+    }
+    this.pileViewerModal.show(cards, title);
   }
 
   private refreshModal(): void {
@@ -266,6 +330,7 @@ export class BattleScene {
       this.markDirty('enemy_stats');
       this.markDirty('hand');
       this.markDirty('log');
+      this.markDirty('pile');
     } catch (err) {
       console.error('Error playing card:', err);
     }
@@ -292,6 +357,11 @@ export class BattleScene {
       if (e.key === 'Escape') {
         if (this.pendingCard) {
           this.cancelTargeting();
+          return;
+        }
+        if (this.pileViewerModal.isOpen) {
+          this.pileViewerModal.hide();
+          return;
         }
         return;
       }

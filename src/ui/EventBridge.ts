@@ -29,6 +29,7 @@ export class EventBridge {
       case 'card_removed':
         this.scene.markDirty('hand');
         this.scene.markDirty('player_stats');
+        this.scene.markDirty('pile');
         break;
 
       // Combat events → stats + log
@@ -49,6 +50,7 @@ export class EventBridge {
         this.scene.markDirty('enemy_stats');
         this.scene.markDirty('hand');
         this.scene.markDirty('log');
+        this.scene.markDirty('pile');
         break;
 
       // Energy change
@@ -74,6 +76,7 @@ export class EventBridge {
         this.scene.markDirty('player_stats');
         this.scene.markDirty('enemy_stats');
         this.scene.markDirty('hand');
+        this.scene.markDirty('pile');
         break;
 
       case 'battle_ended':
