@@ -16,12 +16,11 @@
   "type": "module",
   "dependencies": {
     "chalk": "^5.4.1",
-    "pixi.js": "^8.14.0",
-    "readline-sync": "^1.4.10"
+    "pixi.js": "^8.14.0"
   },
   "devDependencies": {
     "@types/node": "^25.9.1",
-    "@types/readline-sync": "^1.4.8",
+
     "tsx": "^4.19.0",
     "typescript": "^6.0.3",
     "vite": "^8.1.0"

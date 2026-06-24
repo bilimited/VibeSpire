@@ -1,5 +1,6 @@
 import chalk from 'chalk';
-import readlineSync from 'readline-sync';
+import * as readline from 'node:readline';
+import { stdin, stdout } from 'node:process';
 import { BattlePhase } from '../battle/state';
 import { BattleEngine } from '../battle/engine';
 import { CardType, TargetType, CardZone } from '../card/enums';
@@ -13,15 +14,31 @@ import type { Character } from '../character/base';
 // 交互式战斗控制台
 // ═══════════════════════════════════════════════════════════════
 
+// Async readline helper — works in Termux without perl/stty
+function createReader(): { question: (query: string) => Promise<string>; close: () => void } {
+  const rl = readline.createInterface({ input: stdin, output: stdout });
+  return {
+    question: (query: string): Promise<string> =>
+      new Promise((resolve) => rl.question(query, resolve)),
+    close: () => rl.close(),
+  };
+}
+
 export class BattleConsole {
   private ctx: GameContext;
   private engine: BattleEngine;
   private maxLogLines = 16;
+  private reader = createReader();
 
   constructor(ctx: GameContext, engine: BattleEngine) {
     this.ctx = ctx;
     this.engine = engine;
     engine.setPromptHandler((p) => this.handlePlayerPrompt(p));
+  }
+
+  /** Close the readline interface (call after battle ends). */
+  close(): void {
+    this.reader.close();
   }
 
   // ── 渲染 ─────────────────────────────────────────────
@@ -172,7 +189,7 @@ export class BattleConsole {
 
   // ── 目标选择 ─────────────────────────────────────────
 
-  private pickEnemyTarget(_card: CardInstance): Character | null {
+  private async pickEnemyTarget(_card: CardInstance): Promise<Character | null> {
     const alive = this.ctx.enemies.filter((e) => e.isAlive);
     if (alive.length === 0) return null;
     if (alive.length === 1) return alive[0]!;
@@ -188,7 +205,7 @@ export class BattleConsole {
     }
 
     while (true) {
-      const choice = readlineSync.question('  选择目标: ') || '1';
+      const choice = (await this.reader.question('  选择目标: ')) || '1';
       const idx = parseInt(choice) - 1;
       if (idx >= 0 && idx < alive.length) return alive[idx]!;
       console.log(chalk.red('  无效选择'));
@@ -197,7 +214,7 @@ export class BattleConsole {
 
   // ── 玩家选择处理 ─────────────────────────────────────
 
-  private handlePlayerPrompt(prompt: PlayerPrompt): ChoiceResult {
+  private async handlePlayerPrompt(prompt: PlayerPrompt): Promise<ChoiceResult> {
     const zoneNames: Record<string, string> = {
       [PromptType.CHOOSE_FROM_HAND]: '手牌',
       [PromptType.CHOOSE_FROM_DRAW_PILE]: '抽牌堆',
@@ -219,7 +236,7 @@ export class BattleConsole {
     }
 
     this.renderChoice(prompt, available, zoneName);
-    const chosen = this.inputChoice(prompt, available);
+    const chosen = await this.inputChoice(prompt, available);
     return { prompt, chosenCards: chosen };
   }
 
@@ -260,23 +277,23 @@ export class BattleConsole {
     }
   }
 
-  private inputChoice(
+  private async inputChoice(
     prompt: PlayerPrompt,
     available: CardInstance[],
-  ): CardInstance[] {
+  ): Promise<CardInstance[]> {
     if (prompt.maxChoices === 1) {
       return this.inputSingleChoice(prompt, available);
     }
     return this.inputMultiChoice(prompt, available);
   }
 
-  private inputSingleChoice(
+  private async inputSingleChoice(
     prompt: PlayerPrompt,
     available: CardInstance[],
-  ): CardInstance[] {
+  ): Promise<CardInstance[]> {
     const n = available.length;
     while (true) {
-      const choice = readlineSync.question('  选择卡牌编号: ') || '';
+      const choice = (await this.reader.question('  选择卡牌编号: ')) || '';
       if (choice === '' && prompt.minChoices === 0) return [];
       const idx = parseInt(choice) - 1;
       if (idx >= 0 && idx < n) return [available[idx]!];
@@ -284,14 +301,14 @@ export class BattleConsole {
     }
   }
 
-  private inputMultiChoice(
+  private async inputMultiChoice(
     prompt: PlayerPrompt,
     available: CardInstance[],
-  ): CardInstance[] {
+  ): Promise<CardInstance[]> {
     const n = available.length;
     while (true) {
       const choice =
-        readlineSync.question('  选择卡牌编号（逗号分隔）: ') || '';
+        (await this.reader.question('  选择卡牌编号（逗号分隔）: ')) || '';
       if (choice === '' && prompt.minChoices === 0) return [];
       const indices = choice
         .split(',')
@@ -362,10 +379,9 @@ export class BattleConsole {
       }
 
       const maxIdx = hand.length;
-      const choice = readlineSync
-        .question(
-          `  选择卡牌 (1-${maxIdx}) 或 [e]结束回合: `,
-        )
+      const choice = (await this.reader.question(
+        `  选择卡牌 (1-${maxIdx}) 或 [e]结束回合: `,
+      ))
         .trim()
         .toLowerCase();
 
@@ -394,7 +410,7 @@ export class BattleConsole {
       let target: Character | null = null;
       const tt = card.definition.targetType;
       if (tt === TargetType.SINGLE_ENEMY) {
-        target = this.pickEnemyTarget(card);
+        target = await this.pickEnemyTarget(card);
         if (!target) {
           warning = '没有可攻击的目标';
           continue;
@@ -447,16 +463,25 @@ export async function runInteractiveBattle(): Promise<void> {
       '\n',
   );
 
-  readlineSync.question(chalk.dim('按 Enter 开始战斗'), {
-    defaultInput: '',
-  });
+  const startRl = readline.createInterface({ input: stdin, output: stdout });
+  await new Promise<void>((resolve) =>
+    startRl.question(chalk.dim('按 Enter 开始战斗'), () => {
+      startRl.close();
+      resolve();
+    }),
+  );
 
   const { ctx, engine } = buildBattle();
   const battle = new BattleConsole(ctx, engine);
   const result = await battle.run();
 
   console.log(chalk.dim(`战斗结果: ${result}`));
-  readlineSync.question(chalk.dim('\n按 Enter 退出'), {
-    defaultInput: '',
-  });
+  battle.close();
+  const exitRl = readline.createInterface({ input: stdin, output: stdout });
+  await new Promise<void>((resolve) =>
+    exitRl.question(chalk.dim('\n按 Enter 退出'), () => {
+      exitRl.close();
+      resolve();
+    }),
+  );
 }
