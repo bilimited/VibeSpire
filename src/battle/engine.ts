@@ -11,6 +11,8 @@ import type { CardInstance } from '../card/instance';
 import type { Character } from '../character/base';
 import type { PlayerPrompt, ChoiceResult, PromptHandler } from '../core/prompt';
 import type { TurnStartedEvent, TurnEndedEvent } from '../events';
+import { LogCategory, LogImportance } from '../core/log_types';
+import { text, name, num, system } from '../core/log_helpers';
 
 export class BattleEngine {
   private ctx: GameContext;
@@ -21,10 +23,18 @@ export class BattleEngine {
 
     // Log turn start/end messages
     this.ctx.event_bus.subscribe('turn_started', (e: TurnStartedEvent) => {
-      ctx.log(`—— 第 ${e.turnNumber} 回合 · ${e.character.name}的回合开始 ——`);
+      ctx.log.entry(
+        [system('—— 第 '), num(e.turnNumber), system(' 回合 · '), name(e.character.name), system('的回合开始 ——')],
+        LogCategory.TURN,
+        LogImportance.LOW,
+      );
     });
     this.ctx.event_bus.subscribe('turn_ended', (e: TurnEndedEvent) => {
-      ctx.log(`—— 第 ${e.turnNumber} 回合 · ${e.character.name}的回合结束 ——`);
+      ctx.log.entry(
+        [system('—— 第 '), num(e.turnNumber), system(' 回合 · '), name(e.character.name), system('的回合结束 ——')],
+        LogCategory.TURN,
+        LogImportance.LOW,
+      );
     });
   }
 

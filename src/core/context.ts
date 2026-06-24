@@ -4,6 +4,7 @@ import type { Random } from './random';
 import type { Player } from '../character/player';
 import type { Enemy } from '../character/enemy';
 import type { BattleState } from '../battle/state';
+import type { GameLogger } from './log_types';
 
 export interface GameContext {
   player: Player;
@@ -12,5 +13,5 @@ export interface GameContext {
   event_bus: EventBus;
   random: Random;
   battle_state: BattleState;
-  log: (message: string) => void;
+  log: GameLogger;
 }

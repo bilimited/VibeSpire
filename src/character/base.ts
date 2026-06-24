@@ -3,6 +3,8 @@ import type { CardInstance } from '../card/instance';
 import type { Power, PowerRemoveReason } from '../power/base';
 import type { GameContext } from '../core/context';
 import type { AnyGameEvent } from '../events';
+import { LogCategory, LogImportance } from '../core/log_types';
+import { text, name, powerName as pname } from '../core/log_helpers';
 
 export abstract class Character {
   name: string;
@@ -72,7 +74,11 @@ export abstract class Character {
     const idx = this.powers.indexOf(power);
     if (idx !== -1) {
       if (power.owner) {
-        ctx.log(`${power.owner.name}的${power.name} 效果结束`);
+        ctx.log.entry(
+          [name(power.owner.name), text('的'), pname(power.name), text(' 效果结束')],
+          LogCategory.POWER,
+          LogImportance.HIGH,
+        );
       }
       this.powers.splice(idx, 1);
       if (power.eventHandler) {

@@ -32,6 +32,7 @@ import { ActionQueue } from '../core/action_queue';
 import { EventBus } from '../core/event_bus';
 import { Random } from '../core/random';
 import type { GameContext } from '../core/context';
+import { createGameLogger } from '../core/logger';
 import type { AnyGameEvent } from '../events';
 import {
   TurnEndInHandComponent,
@@ -504,14 +505,15 @@ export function buildBattle(): { ctx: GameContext; engine: BattleEngine } {
   puppet.nextIntent = puppet.intentPattern.peekNext();
 
   // ── 组装 ──
+  const battleState = new BattleState();
   const ctx: GameContext = {
     player,
     enemies: [puppet],
     action_queue: new ActionQueue(),
     event_bus: new EventBus(),
     random: new Random(42),
-    battle_state: new BattleState(),
-    log: () => {},
+    battle_state: battleState,
+    log: createGameLogger(() => battleState.turnNumber),
   };
 
   deck.forEach((c)=>{

@@ -133,13 +133,9 @@ export class BattleScene {
   setContext(ctx: GameContext): void {
     this.ctx = ctx;
 
-    // Hook log
-    const uiLog = this.battleLog;
-    const originalLog = ctx.log;
-    ctx.log = (msg: string) => {
-      originalLog.call(ctx, msg);
-      uiLog.push(msg);
-    };
+    // Subscribe to log entries for dirty-flag-driven re-render
+    this.battleLog.setContext(ctx);
+    ctx.log.onEntry(() => this.markDirty('log'));
   }
 
   /** Must be called before any interaction. */

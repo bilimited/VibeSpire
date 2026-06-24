@@ -5,6 +5,8 @@ import type { CardInstance } from './card/instance';
 import type { PlayerPrompt, ChoiceResult } from './core/prompt';
 import type { Power } from './power/base';
 import type { EffectContext } from './card/effect_context';
+import { LogCategory, LogImportance } from './core/log_types';
+import { text, name, damage as dmg, heal, num, powerName as pname } from './core/log_helpers';
 
 import type { AnyGameEvent, DiscardSource } from './events';
 
@@ -83,11 +85,22 @@ export class DamageAction extends GameAction {
       ctx.action_queue.pushFront(new KillAction(this.target, this.source));
     }
 
-    ctx.log(
-      `  ⚔️ ${this.source.name} -> ${this.target.name} ${damage} 伤害` +
-        (blocked ? `（格挡 ${blocked}）` : '') +
-        (hpLost ? `，HP -${hpLost}` : ''),
-    );
+    const dmgSegments = [
+      text('  ⚔️ '),
+      name(this.source.name),
+      text(' -> '),
+      name(this.target.name),
+      text(' '),
+      dmg(damage),
+      text(' 伤害'),
+    ];
+    if (blocked) {
+      dmgSegments.push(text('（格挡 '), num(blocked), text('）'));
+    }
+    if (hpLost) {
+      dmgSegments.push(text('，HP -'), dmg(hpLost));
+    }
+    ctx.log.entry(dmgSegments, LogCategory.COMBAT, LogImportance.HIGH);
   }
 }
 
@@ -112,7 +125,11 @@ export class GainBlockAction extends GameAction {
       amount: amt,
     });
 
-    ctx.log(`  🛡️ ${this.target.name} 获得 ${amt} 格挡`);
+    ctx.log.entry(
+      [text('  🛡️ '), name(this.target.name), text(' 获得 '), num(amt), text(' 格挡')],
+      LogCategory.COMBAT,
+      LogImportance.HIGH,
+    );
   }
 }
 
@@ -316,8 +333,10 @@ export class ApplyPowerAction extends GameAction {
       target: this.target,
     });
 
-    ctx.log(
-      `  ✨ ${this.target.name} 获得 ${this.power.name} x${this.power.amount}`,
+    ctx.log.entry(
+      [text('  ✨ '), name(this.target.name), text(' 获得 '), pname(this.power.name), text(' x'), num(this.power.amount)],
+      LogCategory.POWER,
+      LogImportance.HIGH,
     );
   }
 }
@@ -341,7 +360,11 @@ export class GainEnergyAction extends GameAction {
       amount: this.amount,
     });
 
-    ctx.log(`  ⚡ ${this.character.name} 获得 ${this.amount} 能量`);
+    ctx.log.entry(
+      [text('  ⚡ '), name(this.character.name), text(' 获得 '), num(this.amount), text(' 能量')],
+      LogCategory.ENERGY,
+      LogImportance.MEDIUM,
+    );
   }
 }
 
@@ -357,7 +380,11 @@ export class HealAction extends GameAction {
     const healed = Math.min(this.amount, this.target.maxHp - this.target.hp);
     this.target.hp += healed;
 
-    ctx.log(`  💚 ${this.target.name} 回复 ${healed} 生命`);
+    ctx.log.entry(
+      [text('  💚 '), name(this.target.name), text(' 回复 '), heal(healed), text(' 生命')],
+      LogCategory.HEAL,
+      LogImportance.HIGH,
+    );
   }
 }
 
@@ -393,10 +420,17 @@ export class IndirectDamageAction extends GameAction {
       ctx.action_queue.pushFront(new KillAction(this.target, null));
     }
 
-    ctx.log(
-      `  💥 ${this.target.name} 受到 ${this.amount} 点间接伤害` +
-        (blocked ? `（格挡 ${blocked}）` : ''),
-    );
+    const indirectSegments = [
+      text('  💥 '),
+      name(this.target.name),
+      text(' 受到 '),
+      dmg(this.amount),
+      text(' 点间接伤害'),
+    ];
+    if (blocked) {
+      indirectSegments.push(text('（格挡 '), num(blocked), text('）'));
+    }
+    ctx.log.entry(indirectSegments, LogCategory.COMBAT, LogImportance.HIGH);
   }
 }
 
@@ -421,7 +455,11 @@ export class LoseHpAction extends GameAction {
       ctx.action_queue.pushFront(new KillAction(this.target, null));
     }
 
-    ctx.log(`  💔 ${this.target.name} 失去 ${this.amount} 生命`);
+    ctx.log.entry(
+      [text('  💔 '), name(this.target.name), text(' 失去 '), dmg(this.amount), text(' 生命')],
+      LogCategory.LOSE_HP,
+      LogImportance.HIGH,
+    );
   }
 }
 
@@ -487,7 +525,11 @@ export class KillAction extends GameAction {
       killer: this.killer,
     });
 
-    ctx.log(`  💀 ${this.target.name} 被击败！`);
+    ctx.log.entry(
+      [text('  💀 '), name(this.target.name), text(' 被击败！')],
+      LogCategory.COMBAT,
+      LogImportance.HIGH,
+    );
   }
 }
 
@@ -568,10 +610,16 @@ export class PlayCardAction extends GameAction {
       );
     }
 
-    ctx.log(
-      `  🀄 ${this.source.name} 打出 ${this.card.name}` +
-        (cost > 0 ? `（费用 ${cost}）` : ''),
-    );
+    const playSegments = [
+      text('  🀄 '),
+      name(this.source.name),
+      text(' 打出 '),
+      name(this.card.name),
+    ];
+    if (cost > 0) {
+      playSegments.push(text('（费用 '), num(cost), text('）'));
+    }
+    ctx.log.entry(playSegments, LogCategory.CARD_PLAY, LogImportance.MEDIUM);
   }
 }
 

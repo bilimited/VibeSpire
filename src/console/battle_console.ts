@@ -16,13 +16,11 @@ import type { Character } from '../character/base';
 export class BattleConsole {
   private ctx: GameContext;
   private engine: BattleEngine;
-  private logs: string[] = [];
   private maxLogLines = 16;
 
   constructor(ctx: GameContext, engine: BattleEngine) {
     this.ctx = ctx;
     this.engine = engine;
-    ctx.log = (msg: string) => this.logs.push(msg);
     engine.setPromptHandler((p) => this.handlePlayerPrompt(p));
   }
 
@@ -159,10 +157,15 @@ export class BattleConsole {
   }
 
   private renderLog(): void {
-    if (this.logs.length === 0) return;
+    const entries = this.ctx.log.getFiltered({ limit: this.maxLogLines });
+    if (entries.length === 0) return;
     console.log(chalk.dim('────────────────── 战斗日志 ──────────────────'));
-    const shown = this.logs.slice(-this.maxLogLines);
-    for (const line of shown) {
+    for (const entry of entries) {
+      const line = entry.segments
+        .map((seg) =>
+          seg.color ? chalk.hex(seg.color)(seg.text) : seg.text,
+        )
+        .join('');
       console.log(line);
     }
   }
@@ -367,7 +370,6 @@ export class BattleConsole {
         .toLowerCase();
 
       if (choice === 'e') {
-        this.logs = [];
         this.engine.endPlayerTurn();
         return;
       }
@@ -399,7 +401,6 @@ export class BattleConsole {
         }
       }
 
-      this.logs = [];
       await this.engine.playCard(card, target);
 
       if (this.ctx.battle_state.isBattleOver) return;
