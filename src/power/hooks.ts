@@ -21,5 +21,5 @@
  *     }
  *   }
  *
- * Full implementations live in console/battle_data.ts (Phase 5).
+ * Full implementations live in powers/definitions.ts.
  */
