@@ -2,8 +2,6 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
 import { END_TURN_BTN, TYPO, rightEdgeX, bottomEdgeY } from '../layout';
 
-const LABEL_STYLE = new TextStyle({ ...TYPO.endTurnBtn, fill: COLORS.button.text });
-
 /** End Turn button. Calls onEndTurn when clicked during player turn. */
 export class EndTurnButton extends Container {
   private bg: Graphics;
@@ -20,7 +18,8 @@ export class EndTurnButton extends Container {
     this.bg = new Graphics();
     this.addChild(this.bg);
 
-    this.labelText = new Text({ text: '结束回合 [E]', style: LABEL_STYLE });
+    const labelStyle = new TextStyle({ ...TYPO.endTurnBtn, fill: COLORS.button.text });
+    this.labelText = new Text({ text: '结束回合 [E]', style: labelStyle });
     this.labelText.anchor.set(0.5);
     this.labelText.x = END_TURN_BTN.w / 2;
     this.labelText.y = END_TURN_BTN.h / 2;

@@ -2,8 +2,6 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
 import { PILE_BTN, TYPO } from '../layout';
 
-const LABEL_STYLE = new TextStyle({ ...TYPO.pileBtn, fill: COLORS.button.text });
-
 /**
  * Small reusable button showing a pile name and card count.
  * Used for draw pile / discard pile / exhaust pile viewer buttons.
@@ -23,7 +21,8 @@ export class PileButton extends Container {
     this.bg = new Graphics();
     this.addChild(this.bg);
 
-    this.labelText = new Text({ text: label + ' 0', style: LABEL_STYLE });
+    const labelStyle = new TextStyle({ ...TYPO.pileBtn, fill: COLORS.button.text });
+    this.labelText = new Text({ text: label + ' 0', style: labelStyle });
     this.labelText.anchor.set(0.5);
     this.labelText.x = PILE_BTN.w / 2;
     this.labelText.y = PILE_BTN.h / 2;

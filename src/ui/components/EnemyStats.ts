@@ -3,12 +3,6 @@ import { COLORS } from './colors';
 import { ENEMY_PANEL, TYPO } from '../layout';
 import type { Enemy } from '../../character/enemy';
 
-const NAME_STYLE = new TextStyle({ ...TYPO.enemyName, fill: 0xff6666 });
-const STAT_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textPrimary });
-const DIM_STYLE = new TextStyle({ ...TYPO.powerText, fill: COLORS.textDim });
-const INTENT_STYLE = new TextStyle({ ...TYPO.intentText, fill: COLORS.textGold });
-const DEAD_STYLE = new TextStyle({ ...TYPO.intentText, fill: 0x666666 });
-
 /** Renders a single enemy's HP bar, block, intent, and powers. */
 export class EnemyStats extends Container {
   private enemy: Enemy;
@@ -21,6 +15,12 @@ export class EnemyStats extends Container {
   refresh(): void {
     this.removeChildren();
     const e = this.enemy;
+
+    const NAME_STYLE = new TextStyle({ ...TYPO.enemyName, fill: 0xff6666 });
+    const STAT_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textPrimary });
+    const DIM_STYLE = new TextStyle({ ...TYPO.powerText, fill: COLORS.textDim });
+    const INTENT_STYLE = new TextStyle({ ...TYPO.intentText, fill: COLORS.textGold });
+    const DEAD_STYLE = new TextStyle({ ...TYPO.intentText, fill: 0x666666 });
 
     const { w: PANEL_W, h: PANEL_H, padX, padY } = ENEMY_PANEL;
 

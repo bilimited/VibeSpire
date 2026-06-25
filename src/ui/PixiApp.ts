@@ -1,5 +1,5 @@
 import { Application, Container } from 'pixi.js';
-import { DESIGN_W, DESIGN_H } from './layout';
+import { DESIGN_W, DESIGN_H, setUIScale } from './layout';
 
 export class PixiApp {
   readonly app: Application;
@@ -26,6 +26,12 @@ export class PixiApp {
     root.appendChild(this.app.canvas);
 
     this.setupResize();
+
+    // Detect mobile / small viewport and scale UI elements up for readability.
+    // Must run BEFORE BattleScene creates any components (see src/ui/index.ts).
+    const isMobile =
+      window.innerWidth < 768 || 'ontouchstart' in window;
+    setUIScale(isMobile ? 1.15 : 1.0);
   }
 
   /** Scale canvas via CSS to fit viewport while keeping 1280×720 aspect ratio.

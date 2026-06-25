@@ -5,8 +5,6 @@ import type { GameContext } from '../../core/context';
 import type { LogEntry } from '../../core/log_types';
 import { LogImportance } from '../../core/log_types';
 
-const TITLE_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textDim });
-
 interface FilterButton {
   label: string;
   value: LogImportance | 'all';
@@ -43,6 +41,7 @@ export class BattleLog extends Container {
     if (!this.ctx) return;
     this.removeChildren();
 
+    const TITLE_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textDim });
     const { w: PANEL_W, h: PANEL_H } = BATTLE_LOG;
 
     // Background panel

@@ -1,9 +1,8 @@
 import { Container, Text, TextStyle } from 'pixi.js';
 import type { CardInstance } from '../../card/instance';
 import { CardContainer } from './CardContainer';
-import { CARD_W } from './CardRenderer';
 import { COLORS } from './colors';
-import { REGIONS, DESIGN_W, TYPO } from '../layout';
+import { CARD, REGIONS, DESIGN_W, TYPO } from '../layout';
 
 /** Renders the player's hand as overlapping cards. */
 export class HandArea extends Container {
@@ -63,20 +62,21 @@ export class HandArea extends Container {
     const { maxWidth, minOverlap } = REGIONS.hand;
 
     // Calculate overlap so cards fit within maxWidth
-    const totalRaw = count * CARD_W;
+    const cardW = CARD.w;
+    const totalRaw = count * cardW;
     const overlap = totalRaw > maxWidth
       ? (totalRaw - maxWidth) / (count - 1)
       : minOverlap;
 
     const totalWidth = count === 1
-      ? CARD_W
-      : CARD_W + (CARD_W - overlap) * (count - 1);
+      ? cardW
+      : cardW + (cardW - overlap) * (count - 1);
 
     const startX = (DESIGN_W - totalWidth) / 2;
 
     for (let i = 0; i < count; i++) {
       const cc = this.cardContainers[i]!;
-      cc.x = startX + i * (CARD_W - overlap);
+      cc.x = startX + i * (cardW - overlap);
       cc.y = 0;
     }
   }

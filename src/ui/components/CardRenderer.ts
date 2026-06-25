@@ -4,16 +4,7 @@ import { CardType, TargetType } from '../../card/enums';
 import type { CardDefinition } from '../../card/definition';
 import { CARD, TYPO, HOVER } from '../layout';
 
-// Re-export for backward compatibility (other components import these)
-export const CARD_W = CARD.w;
-export const CARD_H = CARD.h;
-
 const TEXT_PAD = 16; // horizontal padding inside card for word-wrap
-
-const COST_STYLE = new TextStyle({ ...TYPO.cardCost, fill: 0xffffff });
-const NAME_STYLE = new TextStyle({ ...TYPO.cardName, fill: 0xffffff, wordWrap: true, wordWrapWidth: CARD.w - TEXT_PAD, align: 'center' });
-const DESC_STYLE = new TextStyle({ ...TYPO.cardDesc, fill: 0xcccccc, wordWrap: true, wordWrapWidth: CARD.w - TEXT_PAD, align: 'center' });
-const TYPE_STYLE = new TextStyle({ ...TYPO.cardType, fill: 0x888899 });
 
 const TYPE_LABELS: Record<string, string> = {
   [CardType.ATTACK]: 'ATTACK',
@@ -44,7 +35,9 @@ function targetIcon(tt: TargetType): string {
   }
 }
 
-/** Creates a static card graphic from a CardDefinition. */
+/** Creates a static card graphic from a CardDefinition.
+ *  TextStyle objects are created inside the function (not at module scope)
+ *  so they pick up the current UI_SCALE via getter properties on CARD/TYPO. */
 export function createCardGraphic(
   def: CardDefinition,
   cost: number,
@@ -52,6 +45,18 @@ export function createCardGraphic(
 ): Container {
   const c = new Container();
   const colors = cardColors(def.cardType);
+
+  // ── Styles (created per-call to capture current UI_SCALE) ──
+  const costStyle = new TextStyle({ ...TYPO.cardCost, fill: 0xffffff });
+  const nameStyle = new TextStyle({
+    ...TYPO.cardName, fill: 0xffffff,
+    wordWrap: true, wordWrapWidth: CARD.w - TEXT_PAD, align: 'center',
+  });
+  const descStyle = new TextStyle({
+    ...TYPO.cardDesc, fill: 0xcccccc,
+    wordWrap: true, wordWrapWidth: CARD.w - TEXT_PAD, align: 'center',
+  });
+  const typeStyle = new TextStyle({ ...TYPO.cardType, fill: 0x888899 });
 
   // Card background (rounded rect)
   const bg = new Graphics();
@@ -72,14 +77,14 @@ export function createCardGraphic(
   costBg.circle(costX, costY, costR).stroke({ color: playable ? borderColor : 0x555555, width: 1 });
   c.addChild(costBg);
 
-  const costText = new Text({ text: String(cost), style: COST_STYLE });
+  const costText = new Text({ text: String(cost), style: costStyle });
   costText.anchor.set(0.5);
   costText.x = costX;
   costText.y = costY;
   c.addChild(costText);
 
   // Card name (below cost badge, centered)
-  const name = new Text({ text: def.name, style: NAME_STYLE });
+  const name = new Text({ text: def.name, style: nameStyle });
   name.anchor.set(0.5, 0);
   name.x = CARD.w / 2;
   name.y = CARD.nameY;
@@ -87,7 +92,7 @@ export function createCardGraphic(
 
   // Description (centered in middle area)
   if (def.description) {
-    const desc = new Text({ text: def.description, style: DESC_STYLE });
+    const desc = new Text({ text: def.description, style: descStyle });
     desc.anchor.set(0.5, 0);
     desc.x = CARD.w / 2;
     desc.y = CARD.descY;
@@ -105,7 +110,7 @@ export function createCardGraphic(
   const icon = targetIcon(def.targetType);
   const typeLabel = TYPE_LABELS[def.cardType] ?? '?';
   const typeStr = icon ? `${icon} ${typeLabel}` : typeLabel;
-  const typeText = new Text({ text: typeStr, style: TYPE_STYLE });
+  const typeText = new Text({ text: typeStr, style: typeStyle });
   typeText.anchor.set(0.5, 0);
   typeText.x = CARD.w / 2;
   typeText.y = sepY + CARD.typeYOffset;

@@ -3,12 +3,6 @@ import { COLORS } from './colors';
 import { COMPANION_PANEL, TYPO } from '../layout';
 import type { Companion } from '../../character/companion';
 
-const NAME_STYLE = new TextStyle({ ...TYPO.enemyName, fill: 0x66ff66 });
-const STAT_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textPrimary });
-const DIM_STYLE = new TextStyle({ ...TYPO.powerText, fill: COLORS.textDim });
-const INTENT_STYLE = new TextStyle({ ...TYPO.intentText, fill: COLORS.textGold });
-const DEAD_STYLE = new TextStyle({ ...TYPO.intentText, fill: 0x666666 });
-
 /** Renders a single companion's HP bar, block, intent, and powers. */
 export class CompanionStats extends Container {
   private companion: Companion;
@@ -21,6 +15,12 @@ export class CompanionStats extends Container {
   refresh(): void {
     this.removeChildren();
     const c = this.companion;
+
+    const NAME_STYLE = new TextStyle({ ...TYPO.enemyName, fill: 0x66ff66 });
+    const STAT_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textPrimary });
+    const DIM_STYLE = new TextStyle({ ...TYPO.powerText, fill: COLORS.textDim });
+    const INTENT_STYLE = new TextStyle({ ...TYPO.intentText, fill: COLORS.textGold });
+    const DEAD_STYLE = new TextStyle({ ...TYPO.intentText, fill: 0x666666 });
 
     const { w: PANEL_W, h: PANEL_H, padX, padY } = COMPANION_PANEL;
 

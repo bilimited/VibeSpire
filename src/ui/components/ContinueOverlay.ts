@@ -2,8 +2,6 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
 import { END_TURN_BTN, TYPO, rightEdgeX, bottomEdgeY } from '../layout';
 
-const LABEL_STYLE = new TextStyle({ ...TYPO.endTurnBtn, fill: COLORS.button.text });
-
 /**
  * A small "继续" button shown in the bottom-right corner (replaces EndTurnButton
  * position) between enemy turns. No dark overlay — the battle log stays visible.
@@ -24,7 +22,8 @@ export class ContinueOverlay extends Container {
     this.bg = new Graphics();
     this.addChild(this.bg);
 
-    this.labelText = new Text({ text: '继续', style: LABEL_STYLE });
+    const labelStyle = new TextStyle({ ...TYPO.endTurnBtn, fill: COLORS.button.text });
+    this.labelText = new Text({ text: '继续', style: labelStyle });
     this.labelText.anchor.set(0.5);
     this.labelText.x = END_TURN_BTN.w / 2;
     this.labelText.y = END_TURN_BTN.h / 2;

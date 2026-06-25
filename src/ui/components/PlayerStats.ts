@@ -3,11 +3,6 @@ import { COLORS } from './colors';
 import { REGIONS, PLAYER_STATS, TYPO } from '../layout';
 import type { Player } from '../../character/player';
 
-const NAME_STYLE = new TextStyle({ ...TYPO.playerName, fill: COLORS.textPrimary });
-const STAT_STYLE = new TextStyle({ ...TYPO.statText, fill: COLORS.textPrimary });
-const DIM_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textDim });
-const POWER_STYLE = new TextStyle({ ...TYPO.powerText, fill: COLORS.powerText });
-
 /** Renders player HP bar, block, energy orbs, and power list. */
 export class PlayerStats extends Container {
   constructor() {
@@ -18,6 +13,11 @@ export class PlayerStats extends Container {
 
   refresh(player: Player): void {
     this.removeChildren();
+
+    const NAME_STYLE = new TextStyle({ ...TYPO.playerName, fill: COLORS.textPrimary });
+    const STAT_STYLE = new TextStyle({ ...TYPO.statText, fill: COLORS.textPrimary });
+    const DIM_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textDim });
+    const POWER_STYLE = new TextStyle({ ...TYPO.powerText, fill: COLORS.powerText });
 
     // Name
     const name = new Text({ text: player.name, style: NAME_STYLE });

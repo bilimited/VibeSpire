@@ -4,12 +4,7 @@ import { PromptType, type PlayerPrompt, type ChoiceResult } from '../../core/pro
 import { CardZone } from '../../card/enums';
 import type { CardInstance } from '../../card/instance';
 import { CardContainer } from './CardContainer';
-import { CARD_W, CARD_H } from './CardRenderer';
-import { CHOICE_MODAL, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX } from '../layout';
-
-const TITLE_STYLE = new TextStyle({ ...TYPO.title, fill: COLORS.textPrimary });
-const COUNT_STYLE = new TextStyle({ ...TYPO.subtitle, fill: COLORS.textGold });
-const BTN_STYLE = new TextStyle({ ...TYPO.endTurnBtn, fill: 0xffffff });
+import { CARD, CHOICE_MODAL, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX } from '../layout';
 
 const ZONE_NAMES: Record<string, string> = {
   [PromptType.CHOOSE_FROM_HAND]: '手牌',
@@ -49,12 +44,12 @@ export class ChoiceModal extends Container {
     this.addChild(this.panel);
 
     // Title
-    this.titleText = new Text({ text: '', style: TITLE_STYLE });
+    this.titleText = new Text({ text: '', style: new TextStyle({ ...TYPO.title, fill: COLORS.textPrimary }) });
     this.titleText.anchor.set(0.5, 0);
     this.addChild(this.titleText);
 
     // Selection count
-    this.countText = new Text({ text: '', style: COUNT_STYLE });
+    this.countText = new Text({ text: '', style: new TextStyle({ ...TYPO.subtitle, fill: COLORS.textGold }) });
     this.countText.anchor.set(0.5, 0);
     this.addChild(this.countText);
 
@@ -64,7 +59,7 @@ export class ChoiceModal extends Container {
 
     // Confirm button
     this.confirmBtnBg = new Graphics();
-    this.confirmBtnLabel = new Text({ text: '确认', style: BTN_STYLE });
+    this.confirmBtnLabel = new Text({ text: '确认', style: new TextStyle({ ...TYPO.endTurnBtn, fill: 0xffffff }) });
     this.confirmBtnLabel.anchor.set(0.5);
     this.confirmBtn = new Container();
     this.confirmBtn.addChild(this.confirmBtnBg);
@@ -215,7 +210,7 @@ export class ChoiceModal extends Container {
     if (prompt.minChoices === 0) {
       if (!this.cancelBtn) {
         const bg = new Graphics();
-        const label = new Text({ text: '跳过', style: BTN_STYLE });
+        const label = new Text({ text: '跳过', style: new TextStyle({ ...TYPO.endTurnBtn, fill: 0xffffff }) });
         label.anchor.set(0.5);
         this.cancelBtn = new Container();
         this.cancelBtn.addChild(bg);
@@ -255,7 +250,7 @@ export class ChoiceModal extends Container {
     this.countText.y = py + 38;
 
     // Card grid
-    const gridStartX = px + (PANEL_W - cardsPerRow * CARD_W - (cardsPerRow - 1) * cardGap) / 2;
+    const gridStartX = px + (PANEL_W - cardsPerRow * CARD.w - (cardsPerRow - 1) * cardGap) / 2;
     const gridStartY = py + 60;
 
     this.cardArea.x = gridStartX;
@@ -265,8 +260,8 @@ export class ChoiceModal extends Container {
       const cc = this.cardArea.children[i] as CardContainer;
       const col = i % cardsPerRow;
       const row = Math.floor(i / cardsPerRow);
-      cc.x = col * (CARD_W + cardGap);
-      cc.y = row * (CARD_H + cardGap);
+      cc.x = col * (CARD.w + cardGap);
+      cc.y = row * (CARD.h + cardGap);
     }
 
     // Confirm button

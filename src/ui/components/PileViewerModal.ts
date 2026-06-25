@@ -1,12 +1,8 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
-import { CARD_W, CARD_H, createCardGraphic } from './CardRenderer';
-import { PILE_VIEWER, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX, centerY } from '../layout';
+import { createCardGraphic } from './CardRenderer';
+import { CARD, PILE_VIEWER, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX, centerY } from '../layout';
 import type { CardInstance } from '../../card/instance';
-
-const TITLE_STYLE = new TextStyle({ ...TYPO.title, fill: COLORS.textPrimary });
-const COUNT_STYLE = new TextStyle({ ...TYPO.subtitle, fill: COLORS.textDim });
-const EMPTY_STYLE = new TextStyle({ ...TYPO.subtitle, fill: COLORS.textDim, fontSize: 20 });
 
 /**
  * Full-screen modal that displays cards in a pile as a non-interactive grid.
@@ -48,12 +44,12 @@ export class PileViewerModal extends Container {
     this.addChild(this.panel);
 
     // ── Title ──
-    this.titleText = new Text({ text: '', style: TITLE_STYLE });
+    this.titleText = new Text({ text: '', style: new TextStyle({ ...TYPO.title, fill: COLORS.textPrimary }) });
     this.titleText.anchor.set(0.5, 0);
     this.addChild(this.titleText);
 
     // ── Count ──
-    this.countText = new Text({ text: '', style: COUNT_STYLE });
+    this.countText = new Text({ text: '', style: new TextStyle({ ...TYPO.subtitle, fill: COLORS.textDim }) });
     this.countText.anchor.set(0.5, 0);
     this.addChild(this.countText);
 
@@ -62,7 +58,7 @@ export class PileViewerModal extends Container {
     this.addChild(this.cardArea);
 
     // ── Empty text ──
-    this.emptyText = new Text({ text: '（空）', style: EMPTY_STYLE });
+    this.emptyText = new Text({ text: '（空）', style: new TextStyle({ ...TYPO.subtitle }) });
     this.emptyText.anchor.set(0.5);
     this.emptyText.visible = false;
     this.addChild(this.emptyText);
@@ -112,7 +108,7 @@ export class PileViewerModal extends Container {
       this.emptyText.visible = true;
     } else {
       // Calculate grid start position (centered within panel)
-      const totalRowWidth = cardsPerRow * CARD_W + (cardsPerRow - 1) * cardGap;
+      const totalRowWidth = cardsPerRow * CARD.w + (cardsPerRow - 1) * cardGap;
       const startX = px + (PANEL_W - totalRowWidth) / 2;
       const gridTop = py + 62;
 
@@ -126,8 +122,8 @@ export class PileViewerModal extends Container {
           card.currentCost,
           true,
         );
-        cardGraphic.x = startX + col * (CARD_W + cardGap);
-        cardGraphic.y = gridTop + row * (CARD_H + cardGap);
+        cardGraphic.x = startX + col * (CARD.w + cardGap);
+        cardGraphic.y = gridTop + row * (CARD.h + cardGap);
         this.cardArea.addChild(cardGraphic);
       }
     }
