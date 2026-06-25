@@ -149,8 +149,8 @@ export class BattleEngine {
     }
     this.ctx.action_queue.runAll(this.ctx);
 
-    this.ctx.battle_state.phase = BattlePhase.ENEMY_TURN;
-    await this.executeEnemyTurn();
+    this.ctx.battle_state.phase = BattlePhase.COMPANION_TURN;
+    await this.executeCompanionTurn();
   }
 
   /** Check victory / defeat conditions. */
@@ -188,6 +188,58 @@ export class BattleEngine {
       );
     }
     return await this.promptHandler(prompt);
+  }
+
+  /** Execute each alive companion's turn in order.
+   *  Companions target random enemies and act automatically. */
+  private async executeCompanionTurn(): Promise<void> {
+    const aliveCompanions = this.ctx.companions.filter(c => c.isAlive);
+
+    if (aliveCompanions.length === 0) {
+      // No companions active — skip directly to enemy turn
+      await this.executeEnemyTurn();
+      return;
+    }
+
+    for (let i = 0; i < aliveCompanions.length; i++) {
+      const comp = aliveCompanions[i]!;
+
+      this.ctx.event_bus.publish({
+        type: 'turn_started',
+        turnNumber: this.ctx.battle_state.turnNumber,
+        character: comp,
+      });
+
+      comp.takeTurn(this.ctx);
+      this.ctx.action_queue.runAll(this.ctx);
+
+      // Auto-cancel pending choices during companion turns
+      if (this.ctx.action_queue.hasPendingChoice) {
+        this.ctx.action_queue.cancelPending();
+      }
+
+      comp.onTurnEnd(this.ctx);
+
+      this.ctx.event_bus.publish({
+        type: 'turn_ended',
+        turnNumber: this.ctx.battle_state.turnNumber,
+        character: comp,
+      });
+
+      this.checkBattleEnd();
+      if (this.ctx.battle_state.isBattleOver) return;
+    }
+
+    // One pause after all companions act so the player can read the log
+    this.ctx.action_queue.push(
+      new WaitForContinueAction(aliveCompanions[aliveCompanions.length - 1]!),
+    );
+    this.ctx.action_queue.runAll(this.ctx);
+    await this.resolvePendingChoices();
+
+    if (!this.ctx.battle_state.isBattleOver) {
+      await this.executeEnemyTurn();
+    }
   }
 
   /** Execute each alive enemy's turn in order. Pauses between enemies so the

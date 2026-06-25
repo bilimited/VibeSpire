@@ -50,6 +50,8 @@ export class BattleConsole {
     const phase =
       this.ctx.battle_state.phase === BattlePhase.PLAYER_TURN
         ? chalk.cyan('玩家回合')
+        : this.ctx.battle_state.phase === BattlePhase.COMPANION_TURN
+        ? chalk.green('同伴回合')
         : chalk.magenta('敌人回合');
 
     console.log(
@@ -85,6 +87,19 @@ export class BattleConsole {
     );
     const pPowers = this.formatPowers(p);
     if (pPowers) console.log(chalk.dim(`    Power: ${pPowers}`));
+
+    // Companions
+    for (const c of this.ctx.companions) {
+      const deadMark = c.isAlive ? '' : chalk.bold.red(' [阵亡]');
+      console.log(
+        `  ${chalk.bold.green(c.name)}${deadMark}  ` +
+          `${chalk.red('HP:')} ${Math.max(0, c.hp)}/${c.maxHp}  ` +
+          `${chalk.blue('格挡:')} ${c.block}  ` +
+          `${chalk.magenta('意图:')} ${c.nextIntent?.description ?? '-'}`,
+      );
+      const cPowers = this.formatPowers(c);
+      if (cPowers) console.log(chalk.dim(`    Power: ${cPowers}`));
+    }
 
     // Enemies
     for (const e of this.ctx.enemies) {

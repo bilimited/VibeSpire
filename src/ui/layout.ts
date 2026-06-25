@@ -27,10 +27,15 @@ export const REGIONS = {
     x: MARGIN,
     y: 45,
   },
-  /** Enemy stat panels area */
+  /** Enemy stat panels area (right of battle log) */
   enemyArea: {
-    x: 200,
+    x: 340,
     y: 40,
+  },
+  /** Companion stat panels area (right of battle log, below enemies) */
+  companionArea: {
+    x: 340,
+    y: 250,
   },
   /** Player stats (HP, block, energy, powers) */
   playerStats: {
@@ -86,6 +91,16 @@ export const ENEMY_PANEL = {
   /** Internal padding */
   padX: 10,
   padY: 8,
+} as const;
+
+export const COMPANION_PANEL = {
+  w: 200,
+  h: 110,
+  /** Horizontal gap between consecutive companion panels */
+  gap: 220,
+  /** Internal padding */
+  padX: 8,
+  padY: 6,
 } as const;
 
 export const PLAYER_STATS = {

@@ -9,6 +9,7 @@ import {
   GainEnergyAction,
   ExhaustCardAction,
 } from '../actions';
+import type { GameAction } from '../actions';
 import { CardType, TargetType, CardZone } from '../card/enums';
 import { CardDefinition } from '../card/definition';
 import { CardInstance } from '../card/instance';
@@ -26,6 +27,9 @@ import { resolveTargets } from '../card/effect_context';
 import { Power, PowerDuration } from '../power/base';
 import { Player } from '../character/player';
 import { Enemy, IntentPattern } from '../character/enemy';
+import type { ActionResolver } from '../character/enemy';
+import { Companion } from '../character/companion';
+import type { Character } from '../character/base';
 import { BattleState } from '../battle/state';
 import { BattleEngine } from '../battle/engine';
 import { ActionQueue } from '../core/action_queue';
@@ -430,6 +434,20 @@ export const BATTLE_PREP_DEF = new CardDefinition({
 // 战斗场景构建
 // ═══════════════════════════════════════════════════════════════
 
+/** Pick a random alive target from the player's team (player + companions). */
+function pickPlayerTeamTarget(ctx: GameContext): Character | null {
+  const candidates = [ctx.player, ...ctx.companions].filter(c => c.isAlive);
+  if (candidates.length === 0) return null;
+  return ctx.random.pick(candidates);
+}
+
+/** Pick a random alive enemy target for companion attacks. */
+function pickEnemyTarget(ctx: GameContext): Character | null {
+  const alive = ctx.enemies.filter(e => e.isAlive);
+  if (alive.length === 0) return null;
+  return ctx.random.pick(alive);
+}
+
 export function buildBattle(): { ctx: GameContext; engine: BattleEngine } {
   const player = new Player('铁甲战士', 72, 72);
 
@@ -456,25 +474,35 @@ export function buildBattle(): { ctx: GameContext; engine: BattleEngine } {
   cultist.intentPattern = new IntentPattern(
     {
       description: '攻击 6 点',
-      actions: [new DamageAction(cultist, player, 6)],
+      actions: (ctx, self) => {
+        const t = pickPlayerTeamTarget(ctx);
+        return t ? [new DamageAction(self, t, 6)] : [];
+      },
     },
     {
       description: '攻击 8 点',
-      actions: [new DamageAction(cultist, player, 8)],
+      actions: (ctx, self) => {
+        const t = pickPlayerTeamTarget(ctx);
+        return t ? [new DamageAction(self, t, 8)] : [];
+      },
     },
     {
       description: '攻击 6 点，施加 1 层易伤',
-      actions: [
-        new DamageAction(cultist, player, 6),
-        new ApplyPowerAction(
-          player,
-          new VulnerablePower(1, PowerDuration.TURNS, 2),
-        ),
-      ],
+      actions: (ctx, self) => {
+        const t = pickPlayerTeamTarget(ctx);
+        if (!t) return [];
+        return [
+          new DamageAction(self, t, 6),
+          new ApplyPowerAction(t, new VulnerablePower(1, PowerDuration.TURNS, 2)),
+        ];
+      },
     },
     {
       description: '攻击 10 点',
-      actions: [new DamageAction(cultist, player, 10)],
+      actions: (ctx, self) => {
+        const t = pickPlayerTeamTarget(ctx);
+        return t ? [new DamageAction(self, t, 10)] : [];
+      },
     },
   );
   cultist.nextIntent = cultist.intentPattern.peekNext();
@@ -483,14 +511,19 @@ export function buildBattle(): { ctx: GameContext; engine: BattleEngine } {
   sentry.intentPattern = new IntentPattern(
     {
       description: '攻击 5 点',
-      actions: [new DamageAction(sentry, player, 5)],
+      actions: (ctx, self) => {
+        const t = pickPlayerTeamTarget(ctx);
+        return t ? [new DamageAction(self, t, 5)] : [];
+      },
     },
     {
       description: '防御 (格挡 +5) + 攻击 5 点',
-      actions: [
-        new GainBlockAction(sentry, 5),
-        new DamageAction(sentry, player, 5),
-      ],
+      actions: (ctx, self) => {
+        const t = pickPlayerTeamTarget(ctx);
+        const acts: GameAction[] = [new GainBlockAction(self, 5)];
+        if (t) acts.push(new DamageAction(self, t, 5));
+        return acts;
+      },
     },
   );
   sentry.nextIntent = sentry.intentPattern.peekNext();
@@ -504,11 +537,33 @@ export function buildBattle(): { ctx: GameContext; engine: BattleEngine } {
   )
   puppet.nextIntent = puppet.intentPattern.peekNext();
 
+  // ── 随从 ──
+  const wolf = new Companion('战狼', 30, 30);
+  wolf.intentPattern = new IntentPattern(
+    {
+      description: '撕咬 7 点',
+      actions: (ctx, self) => {
+        const t = pickEnemyTarget(ctx);
+        return t ? [new DamageAction(self, t, 7)] : [];
+      },
+    },
+    {
+      description: '猛扑 5 点 x2',
+      actions: (ctx, self) => {
+        const t = pickEnemyTarget(ctx);
+        if (!t) return [];
+        return [new DamageAction(self, t, 5), new DamageAction(self, t, 5)];
+      },
+    },
+  );
+  wolf.nextIntent = wolf.intentPattern.peekNext();
+
   // ── 组装 ──
   const battleState = new BattleState();
   const ctx: GameContext = {
     player,
-    enemies: [puppet,sentry],
+    companions: [wolf],
+    enemies: [puppet, sentry],
     action_queue: new ActionQueue(),
     event_bus: new EventBus(),
     random: new Random(42),

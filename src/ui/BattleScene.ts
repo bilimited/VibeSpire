@@ -1,4 +1,4 @@
-import { Container } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { BattlePhase } from '../battle/state';
 import { TargetType } from '../card/enums';
 import { BattleEngine } from '../battle/engine';
@@ -7,6 +7,7 @@ import type { CardInstance } from '../card/instance';
 import type { Character } from '../character/base';
 import { PlayerStats } from './components/PlayerStats';
 import { EnemyStats } from './components/EnemyStats';
+import { CompanionStats } from './components/CompanionStats';
 import { BattleLog } from './components/BattleLog';
 import { HandArea } from './components/HandArea';
 import { EndTurnButton } from './components/EndTurnButton';
@@ -18,11 +19,13 @@ import { ContinueOverlay } from './components/ContinueOverlay';
 import { GameOverScreen } from './components/GameOverScreen';
 import type { PlayerPrompt, ChoiceResult } from '../core/prompt';
 import { PromptType } from '../core/prompt';
-import { REGIONS, ENEMY_PANEL } from './layout';
+import { REGIONS, ENEMY_PANEL, COMPANION_PANEL } from './layout';
+import { COLORS } from './components/colors';
 
 export type DirtyArea =
   | 'player_stats'
   | 'enemy_stats'
+  | 'companion_stats'
   | 'hand'
   | 'log'
   | 'modal'
@@ -31,6 +34,7 @@ export type DirtyArea =
 export class BattleScene {
   readonly container: Container;
   readonly enemyArea: Container;
+  readonly companionArea: Container;
   readonly playerArea: Container;
   readonly hudLayer: Container;
   readonly modalLayer: Container;
@@ -42,6 +46,7 @@ export class BattleScene {
   // Components
   private playerStats: PlayerStats;
   private enemyPanels: EnemyStats[] = [];
+  private companionPanels: CompanionStats[] = [];
   private battleLog: BattleLog;
   private handArea: HandArea;
   private endTurnBtn: EndTurnButton;
@@ -54,6 +59,9 @@ export class BattleScene {
   private continueOverlay: ContinueOverlay;
   private gameOverScreen: GameOverScreen;
 
+  // Highlight overlay for active character during pause
+  private highlightGfx: Graphics;
+
   // Interaction state
   private pendingCard: CardInstance | null = null;
 
@@ -63,11 +71,15 @@ export class BattleScene {
     this.enemyArea = new Container();
     this.enemyArea.x = REGIONS.enemyArea.x;
     this.enemyArea.y = REGIONS.enemyArea.y;
+    this.companionArea = new Container();
+    this.companionArea.x = REGIONS.companionArea.x;
+    this.companionArea.y = REGIONS.companionArea.y;
     this.playerArea = new Container();
     this.hudLayer = new Container();
     this.modalLayer = new Container();
 
     this.container.addChild(this.enemyArea);
+    this.container.addChild(this.companionArea);
     this.container.addChild(this.playerArea);
     this.container.addChild(this.hudLayer);
     this.container.addChild(this.modalLayer);
@@ -129,6 +141,10 @@ export class BattleScene {
     this.gameOverScreen = new GameOverScreen();
     this.modalLayer.addChild(this.gameOverScreen);
 
+    // Highlight overlay (rendered above all panels)
+    this.highlightGfx = new Graphics();
+    this.container.addChild(this.highlightGfx);
+
     // Keyboard shortcuts
     this.setupKeyboard();
   }
@@ -165,34 +181,42 @@ export class BattleScene {
   }
 
   update(): void {
-    if (this.dirtyFlags.size === 0 || !this.ctx) return;
+    if (!this.ctx) return;
 
-    for (const flag of this.dirtyFlags) {
-      switch (flag) {
-        case 'player_stats':
-          this.refreshPlayerStats();
-          break;
-        case 'enemy_stats':
-          this.refreshEnemyStats();
-          break;
-        case 'hand':
-          this.refreshHand();
-          break;
-        case 'log':
-          this.refreshLog();
-          break;
-        case 'modal':
-          this.refreshModal();
-          break;
-        case 'pile':
-          this.refreshPileButtons();
-          break;
+    if (this.dirtyFlags.size > 0) {
+      for (const flag of this.dirtyFlags) {
+        switch (flag) {
+          case 'player_stats':
+            this.refreshPlayerStats();
+            break;
+          case 'enemy_stats':
+            this.refreshEnemyStats();
+            break;
+          case 'companion_stats':
+            this.refreshCompanionStats();
+            break;
+          case 'hand':
+            this.refreshHand();
+            break;
+          case 'log':
+            this.refreshLog();
+            break;
+          case 'modal':
+            this.refreshModal();
+            break;
+          case 'pile':
+            this.refreshPileButtons();
+            break;
+        }
       }
+      this.dirtyFlags.clear();
     }
-    this.dirtyFlags.clear();
 
     // Update button enabled state based on current phase
     this.endTurnBtn.enabled = this.ctx.battle_state.isPlayerTurn;
+
+    // Highlight active character panel during pause
+    this.updateHighlight();
   }
 
   // ── Refresh implementations ──────────────────────────────
@@ -218,6 +242,66 @@ export class BattleScene {
 
     for (const panel of this.enemyPanels) {
       panel.refresh();
+    }
+  }
+
+  private refreshCompanionStats(): void {
+    const companions = this.ctx!.companions;
+
+    if (this.companionPanels.length !== companions.length) {
+      this.companionArea.removeChildren();
+      this.companionPanels = [];
+      for (let i = 0; i < companions.length; i++) {
+        const panel = new CompanionStats(companions[i]!);
+        panel.x = i * COMPANION_PANEL.gap;
+        panel.y = 0;
+        this.companionArea.addChild(panel);
+        this.companionPanels.push(panel);
+      }
+    }
+
+    for (const panel of this.companionPanels) {
+      panel.refresh();
+    }
+  }
+
+  /** Draw a gold highlight border around the character whose turn just
+   *  finished when the game is paused (WaitForContinueAction). */
+  private updateHighlight(): void {
+    this.highlightGfx.clear();
+
+    if (!this.ctx) return;
+
+    const phase = this.ctx.battle_state.phase;
+    if (phase !== BattlePhase.ENEMY_TURN && phase !== BattlePhase.COMPANION_TURN) {
+      return;
+    }
+
+    if (!this.ctx.action_queue.hasPendingChoice) return;
+
+    const prompt = this.ctx.action_queue.currentPendingPrompt;
+    if (!prompt || prompt.promptType !== PromptType.CONTINUE) return;
+
+    const source = prompt.source;
+
+    // Check if source is an enemy
+    const enemyIdx = this.ctx.enemies.indexOf(source as any);
+    if (enemyIdx >= 0) {
+      const x = REGIONS.enemyArea.x + enemyIdx * ENEMY_PANEL.gap;
+      const y = REGIONS.enemyArea.y;
+      this.highlightGfx.roundRect(x - 3, y - 3, ENEMY_PANEL.w + 6, ENEMY_PANEL.h + 6, 8)
+        .stroke({ color: COLORS.highlightBorder, width: 3 });
+      return;
+    }
+
+    // Check if source is a companion
+    const compIdx = this.ctx.companions.indexOf(source as any);
+    if (compIdx >= 0) {
+      const x = REGIONS.companionArea.x + compIdx * COMPANION_PANEL.gap;
+      const y = REGIONS.companionArea.y;
+      this.highlightGfx.roundRect(x - 3, y - 3, COMPANION_PANEL.w + 6, COMPANION_PANEL.h + 6, 8)
+        .stroke({ color: COLORS.highlightBorder, width: 3 });
+      return;
     }
   }
 

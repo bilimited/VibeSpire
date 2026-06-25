@@ -4,9 +4,13 @@ import type { GameContext } from '../core/context';
 
 // ── Intent system ───────────────────────────────────────
 
+/** Factory function for dynamic target resolution at turn time. */
+export type ActionResolver = (ctx: GameContext, self: Character) => GameAction[];
+
 export interface IntentDef {
   description: string;
-  actions: GameAction[];
+  /** Pre-built actions (backward-compatible) or a resolver for dynamic targeting. */
+  actions: GameAction[] | ActionResolver;
 }
 
 export class IntentPattern {
@@ -64,7 +68,9 @@ export class Enemy extends Character {
     if (this.intentPattern) {
       this.currentIntent = this.intentPattern.advance();
       this.nextIntent = this.intentPattern.peekNext();
-      for (const action of this.currentIntent.actions) {
+      const raw = this.currentIntent.actions;
+      const actions = typeof raw === 'function' ? raw(ctx, this) : raw;
+      for (const action of actions) {
         ctx.action_queue.push(action);
       }
     }

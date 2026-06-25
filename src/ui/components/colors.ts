@@ -36,4 +36,7 @@ export const COLORS = {
     text: 0xffffff,
     disabled: 0x333333,
   },
+
+  /** Gold highlight for the active character panel during pause. */
+  highlightBorder: 0xffcc00,
 } as const;

@@ -39,6 +39,7 @@ export class EventBridge {
       case 'hp_lost':
       case 'block_gained':
         this.scene.markDirty('enemy_stats');
+        this.scene.markDirty('companion_stats');
         this.scene.markDirty('player_stats');
         this.scene.markDirty('log');
         break;
@@ -48,6 +49,7 @@ export class EventBridge {
       case 'turn_ended':
         this.scene.markDirty('player_stats');
         this.scene.markDirty('enemy_stats');
+        this.scene.markDirty('companion_stats');
         this.scene.markDirty('hand');
         this.scene.markDirty('log');
         this.scene.markDirty('pile');
@@ -63,11 +65,13 @@ export class EventBridge {
       case 'power_removed':
         this.scene.markDirty('player_stats');
         this.scene.markDirty('enemy_stats');
+        this.scene.markDirty('companion_stats');
         break;
 
       // Enemy death
       case 'enemy_killed':
         this.scene.markDirty('enemy_stats');
+        this.scene.markDirty('companion_stats');
         this.scene.markDirty('log');
         break;
 
@@ -75,6 +79,7 @@ export class EventBridge {
       case 'battle_started':
         this.scene.markDirty('player_stats');
         this.scene.markDirty('enemy_stats');
+        this.scene.markDirty('companion_stats');
         this.scene.markDirty('hand');
         this.scene.markDirty('pile');
         break;
