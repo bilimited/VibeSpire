@@ -227,6 +227,47 @@ export const centerY = (h: number): number => (DESIGN_H - h) / 2;
 export const canvasCenter = { x: DESIGN_W / 2, y: DESIGN_H / 2 };
 
 // ═══════════════════════════════════════════════════════════════
+// Map screen layout
+// ═══════════════════════════════════════════════════════════════
+
+export const MAP = {
+  node: {
+    ...scaled({ radius: 32, hoverRadius: 34 }),
+    /** Text offset below node center for name label */
+    get nameOffsetY() { return Math.round(44 * UI_SCALE); },
+    /** Text offset for cleared checkmark */
+    get clearedOffsetY() { return Math.round(60 * UI_SCALE); },
+  },
+  edge: {
+    ...scaled({ width: 2, reachableWidth: 3 }),
+  },
+  chapterTitle: {
+    y: 30,
+  },
+  /** Map area offset from top */
+  mapAreaY: 120,
+  /** Hint text at bottom of screen */
+  hintY: 670,
+} as const;
+
+/** Pre-computed node positions for the default 5-node map.
+ *  Layout in canvas coordinates:
+ *
+ *        [1]
+ *       /   \
+ *     [2]   [3]
+ *       \   / \
+ *        [4]  [5]
+ */
+export const MAP_NODE_POSITIONS: Record<string, { x: number; y: number }> = {
+  node_1: { x: 640, y: 170 },
+  node_2: { x: 390, y: 340 },
+  node_3: { x: 890, y: 340 },
+  node_4: { x: 500, y: 510 },
+  node_5: { x: 780, y: 510 },
+};
+
+// ═══════════════════════════════════════════════════════════════
 // Visual constants (non-spatial)
 // ═══════════════════════════════════════════════════════════════
 

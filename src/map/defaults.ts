@@ -1,0 +1,41 @@
+import { type GameMap, MapNodeType, type MapNode, type MapEdge, type MapChapter } from './types.js';
+
+/** 创建一个初始地图（只有一个大关卡，若干战斗节点网状连接） */
+export function createDefaultMap(): GameMap {
+  const chapter1 = createChapter1();
+  return {
+    chapters: new Map([[chapter1.id, chapter1]]),
+    currentChapterId: chapter1.id,
+    currentNodeId: 'node_1', // 玩家起始节点
+  };
+}
+
+function createChapter1(): MapChapter {
+  const nodes = new Map<string, MapNode>();
+  const nodeDefs: Omit<MapNode, 'cleared'>[] = [
+    { id: 'node_1', type: MapNodeType.BATTLE, name: '起点之森',   battleId: 'default' },
+    { id: 'node_2', type: MapNodeType.BATTLE, name: '暗影小径',   battleId: 'default' },
+    { id: 'node_3', type: MapNodeType.BATTLE, name: '荒野营地',   battleId: 'default' },
+    { id: 'node_4', type: MapNodeType.BATTLE, name: '废弃矿坑',   battleId: 'default' },
+    { id: 'node_5', type: MapNodeType.BATTLE, name: '恶魔巢穴',   battleId: 'default' },
+  ];
+  for (const def of nodeDefs) {
+    nodes.set(def.id, { ...def, cleared: false });
+  }
+
+  const edges: MapEdge[] = [
+    { from: 'node_1', to: 'node_2' },
+    { from: 'node_1', to: 'node_3' },
+    { from: 'node_2', to: 'node_4' },
+    { from: 'node_3', to: 'node_4' },
+    { from: 'node_3', to: 'node_5' },
+    { from: 'node_4', to: 'node_5' },
+  ];
+
+  return {
+    id: 'chapter_1',
+    name: '第一章：迷雾森林',
+    nodes,
+    edges,
+  };
+}

@@ -1,3 +1,3 @@
-import { runInteractiveBattle } from './console/battle_console';
+import { runGameLoop } from './map/game_loop.js';
 
-runInteractiveBattle().catch(console.error);
+runGameLoop().catch(console.error);

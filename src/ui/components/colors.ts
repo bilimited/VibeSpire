@@ -39,4 +39,28 @@ export const COLORS = {
 
   /** Gold highlight for the active character panel during pause. */
   highlightBorder: 0xffcc00,
+
+  // Map nodes
+  mapNode: {
+    /** Battle node fill */
+    battle: { fill: 0x1a1020, border: 0xcc4444 },
+    /** Cleared node */
+    cleared: { fill: 0x101a10, border: 0x44aa44 },
+    /** Current position indicator */
+    current: { border: 0xffcc00, glow: 0xffcc00 },
+    /** Reachable neighbor */
+    neighbor: { border: 0xffaa44 },
+    /** Hovered */
+    hover: { border: 0xffffff },
+  },
+  // Map edges
+  mapEdge: {
+    normal: 0x2a2a4a,
+    reachable: 0x665533,
+  },
+  // Map HUD
+  mapTitle: 0xffcc00,
+  mapHint: 0x888899,
+  mapNodeName: 0xdddddd,
+  mapClearedCheck: 0x44cc44,
 } as const;
