@@ -508,7 +508,7 @@ export function buildBattle(): { ctx: GameContext; engine: BattleEngine } {
   const battleState = new BattleState();
   const ctx: GameContext = {
     player,
-    enemies: [puppet],
+    enemies: [puppet,sentry],
     action_queue: new ActionQueue(),
     event_bus: new EventBus(),
     random: new Random(42),

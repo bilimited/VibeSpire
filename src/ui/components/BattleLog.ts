@@ -1,27 +1,11 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
+import { REGIONS, BATTLE_LOG, TYPO } from '../layout';
 import type { GameContext } from '../../core/context';
 import type { LogEntry } from '../../core/log_types';
 import { LogImportance } from '../../core/log_types';
 
-const PANEL_W = 300;
-const PANEL_H = 330;
-const MAX_VISIBLE = 18;
-const FONT_SIZE = 11;
-const LINE_HEIGHT = 14;
-const MAX_TURNS_BACK = 5;
-const MIN_ALPHA = 0.15;
-
-const TITLE_STYLE = new TextStyle({
-  fontSize: 12,
-  fill: COLORS.textDim,
-  fontFamily: 'Arial, sans-serif',
-});
-
-const FILTER_STYLE = new TextStyle({
-  fontSize: 10,
-  fontFamily: 'Arial, sans-serif',
-});
+const TITLE_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textDim });
 
 interface FilterButton {
   label: string;
@@ -43,8 +27,8 @@ export class BattleLog extends Container {
 
   constructor() {
     super();
-    this.x = 20;
-    this.y = 45;
+    this.x = REGIONS.battleLog.x;
+    this.y = REGIONS.battleLog.y;
     this.eventMode = 'static';
     this.on('pointerdown', (e) => this.handleClick(e));
   }
@@ -58,6 +42,8 @@ export class BattleLog extends Container {
   refresh(): void {
     if (!this.ctx) return;
     this.removeChildren();
+
+    const { w: PANEL_W, h: PANEL_H } = BATTLE_LOG;
 
     // Background panel
     const bg = new Graphics();
@@ -79,10 +65,9 @@ export class BattleLog extends Container {
       const t = new Text({
         text: btn.label,
         style: new TextStyle({
-          fontSize: 10,
+          ...TYPO.battleLogFilter,
           fill: active ? COLORS.textGold : COLORS.textDim,
           fontWeight: active ? 'bold' : 'normal',
-          fontFamily: 'Arial, sans-serif',
         }),
       });
       t.x = fx;
@@ -98,11 +83,11 @@ export class BattleLog extends Container {
 
     let filtered: LogEntry[];
     if (this.importanceFilter === 'all') {
-      filtered = this.ctx.log.getFiltered({ limit: MAX_VISIBLE });
+      filtered = this.ctx.log.getFiltered({ limit: BATTLE_LOG.maxLines });
     } else {
       filtered = this.ctx.log.getFiltered({
         minImportance: this.importanceFilter,
-        limit: MAX_VISIBLE,
+        limit: BATTLE_LOG.maxLines,
       });
     }
 
@@ -110,7 +95,7 @@ export class BattleLog extends Container {
     for (const entry of filtered) {
       // Turn-based opacity
       const turnDiff = Math.max(0, currentTurn - entry.turnNumber);
-      const alpha = Math.max(MIN_ALPHA, 1 - turnDiff / MAX_TURNS_BACK);
+      const alpha = Math.max(BATTLE_LOG.minAlpha, 1 - turnDiff / BATTLE_LOG.maxTurnsBack);
 
       // Render each segment as an inline Text
       let sx = 10;
@@ -119,9 +104,8 @@ export class BattleLog extends Container {
         const t = new Text({
           text: seg.text,
           style: new TextStyle({
-            fontSize: FONT_SIZE,
+            ...TYPO.battleLogEntry,
             fill: color,
-            fontFamily: 'Arial, sans-serif',
           }),
         });
         t.x = sx;
@@ -131,7 +115,7 @@ export class BattleLog extends Container {
         sx += t.width;
       }
 
-      y += LINE_HEIGHT;
+      y += BATTLE_LOG.lineHeight;
       if (y > PANEL_H - 4) break;
     }
   }

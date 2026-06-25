@@ -215,6 +215,13 @@ export class BattleConsole {
   // ── 玩家选择处理 ─────────────────────────────────────
 
   private async handlePlayerPrompt(prompt: PlayerPrompt): Promise<ChoiceResult> {
+    // Simple "click to continue" between enemy turns
+    if (prompt.promptType === PromptType.CONTINUE) {
+      console.log(chalk.yellow(`\n  —— ${prompt.message} ——`));
+      await this.reader.question('  按 Enter 继续...');
+      return { prompt, chosenCards: [] };
+    }
+
     const zoneNames: Record<string, string> = {
       [PromptType.CHOOSE_FROM_HAND]: '手牌',
       [PromptType.CHOOSE_FROM_DRAW_PILE]: '抽牌堆',
@@ -374,7 +381,7 @@ export class BattleConsole {
       const hand = this.ctx.player.hand;
       if (hand.length === 0) {
         console.log(chalk.dim('手中没有牌，结束回合。'));
-        this.engine.endPlayerTurn();
+        await this.engine.endPlayerTurn();
         return;
       }
 
@@ -386,7 +393,7 @@ export class BattleConsole {
         .toLowerCase();
 
       if (choice === 'e') {
-        this.engine.endPlayerTurn();
+        await this.engine.endPlayerTurn();
         return;
       }
 

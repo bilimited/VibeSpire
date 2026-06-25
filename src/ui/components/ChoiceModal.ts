@@ -5,13 +5,11 @@ import { CardZone } from '../../card/enums';
 import type { CardInstance } from '../../card/instance';
 import { CardContainer } from './CardContainer';
 import { CARD_W, CARD_H } from './CardRenderer';
+import { CHOICE_MODAL, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX } from '../layout';
 
-const OVERLAY_ALPHA = 0.75;
-const PANEL_W = 660;
-const PANEL_H = 440;
-const TITLE_STYLE = new TextStyle({ fontSize: 18, fill: COLORS.textPrimary, fontFamily: 'Arial, sans-serif', fontWeight: 'bold' });
-const COUNT_STYLE = new TextStyle({ fontSize: 14, fill: COLORS.textGold, fontFamily: 'Arial, sans-serif' });
-const BTN_STYLE = new TextStyle({ fontSize: 15, fill: 0xffffff, fontFamily: 'Arial, sans-serif' });
+const TITLE_STYLE = new TextStyle({ ...TYPO.title, fill: COLORS.textPrimary });
+const COUNT_STYLE = new TextStyle({ ...TYPO.subtitle, fill: COLORS.textGold });
+const BTN_STYLE = new TextStyle({ ...TYPO.endTurnBtn, fill: 0xffffff });
 
 const ZONE_NAMES: Record<string, string> = {
   [PromptType.CHOOSE_FROM_HAND]: '手牌',
@@ -95,8 +93,8 @@ export class ChoiceModal extends Container {
     // Build UI
     this.rebuildUI(prompt);
 
-    // Layout with canvas size (1280x720 logical)
-    this.layout(1280, 720);
+    // Layout
+    this.layout();
 
     this.visible = true;
 
@@ -126,9 +124,6 @@ export class ChoiceModal extends Container {
 
   private updateSelectionVisual(): void {
     // Update card alpha for visual feedback.
-    // Use availableCards.indexOf() to resolve the correct index, because
-    // CardContainer.setHovered() reorders the display list (moves hovered
-    // cards to the top), so children[] position ≠ availableCards position.
     for (let i = 0; i < this.cardArea.children.length; i++) {
       const child = this.cardArea.children[i] as CardContainer;
       const cardIdx = this.availableCards.indexOf(child.card);
@@ -239,15 +234,16 @@ export class ChoiceModal extends Container {
     }
   }
 
-  private layout(cw: number, _ch: number): void {
+  private layout(): void {
+    const { w: PANEL_W, h: PANEL_H, cardsPerRow, cardGap } = CHOICE_MODAL;
+    const px = centerX(PANEL_W);
+    const py = (DESIGN_H - PANEL_H) / 2;
+
     // Overlay covers full canvas
     this.overlay.clear();
-    this.overlay.rect(0, 0, cw, 720).fill({ color: 0x000000, alpha: OVERLAY_ALPHA });
+    this.overlay.rect(0, 0, DESIGN_W, DESIGN_H).fill({ color: 0x000000, alpha: OVERLAY_ALPHAS.choice });
 
     // Panel centered
-    const px = (cw - PANEL_W) / 2;
-    const py = (720 - PANEL_H) / 2;
-
     this.panel.clear();
     this.panel.roundRect(px, py, PANEL_W, PANEL_H, 10).fill(COLORS.panelBg);
     this.panel.roundRect(px, py, PANEL_W, PANEL_H, 10).stroke({ color: COLORS.panelBorder, width: 2 });
@@ -258,9 +254,7 @@ export class ChoiceModal extends Container {
     this.countText.x = px + PANEL_W / 2;
     this.countText.y = py + 38;
 
-    // Card grid (max 4 per row, 2 rows)
-    const cardsPerRow = 4;
-    const cardGap = 12;
+    // Card grid
     const gridStartX = px + (PANEL_W - cardsPerRow * CARD_W - (cardsPerRow - 1) * cardGap) / 2;
     const gridStartY = py + 60;
 

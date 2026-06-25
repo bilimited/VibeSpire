@@ -1,10 +1,9 @@
 import { Application, Container } from 'pixi.js';
+import { DESIGN_W, DESIGN_H } from './layout';
 
 export class PixiApp {
   readonly app: Application;
   readonly stage: Container;
-  private readonly DESIGN_W = 1280;
-  private readonly DESIGN_H = 720;
   private resizePending = false;
 
   constructor() {
@@ -14,8 +13,8 @@ export class PixiApp {
 
   async init(): Promise<void> {
     await this.app.init({
-      width: this.DESIGN_W,
-      height: this.DESIGN_H,
+      width: DESIGN_W,
+      height: DESIGN_H,
       background: '#0a0a0f',
       antialias: true,
       resolution: 1,
@@ -38,9 +37,9 @@ export class PixiApp {
       const vh = window.innerHeight;
       if (vw <= 0 || vh <= 0) return;
 
-      const scale = Math.min(vw / this.DESIGN_W, vh / this.DESIGN_H);
-      const cw = Math.round(this.DESIGN_W * scale);
-      const ch = Math.round(this.DESIGN_H * scale);
+      const scale = Math.min(vw / DESIGN_W, vh / DESIGN_H);
+      const cw = Math.round(DESIGN_W * scale);
+      const ch = Math.round(DESIGN_H * scale);
       const left = Math.round((vw - cw) / 2);
       const top = Math.round((vh - ch) / 2);
 

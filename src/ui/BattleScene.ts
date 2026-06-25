@@ -14,8 +14,11 @@ import { PileButton } from './components/PileButton';
 import { PileViewerModal } from './components/PileViewerModal';
 import { TargetOverlay } from './components/TargetOverlay';
 import { ChoiceModal } from './components/ChoiceModal';
+import { ContinueOverlay } from './components/ContinueOverlay';
 import { GameOverScreen } from './components/GameOverScreen';
 import type { PlayerPrompt, ChoiceResult } from '../core/prompt';
+import { PromptType } from '../core/prompt';
+import { REGIONS, ENEMY_PANEL } from './layout';
 
 export type DirtyArea =
   | 'player_stats'
@@ -48,6 +51,7 @@ export class BattleScene {
   private pileViewerModal: PileViewerModal;
   private targetOverlay: TargetOverlay;
   private choiceModal: ChoiceModal;
+  private continueOverlay: ContinueOverlay;
   private gameOverScreen: GameOverScreen;
 
   // Interaction state
@@ -57,8 +61,8 @@ export class BattleScene {
     this.container = new Container();
 
     this.enemyArea = new Container();
-    this.enemyArea.x = 200;
-    this.enemyArea.y = 40;
+    this.enemyArea.x = REGIONS.enemyArea.x;
+    this.enemyArea.y = REGIONS.enemyArea.y;
     this.playerArea = new Container();
     this.hudLayer = new Container();
     this.modalLayer = new Container();
@@ -85,22 +89,23 @@ export class BattleScene {
     this.endTurnBtn.onClick = () => this.handleEndTurn();
     this.hudLayer.addChild(this.endTurnBtn);
 
-    // Pile viewer buttons (below BattleLog at y=385)
+    // Pile viewer buttons
+    const pb = REGIONS.pileButtons;
     this.drawPileBtn = new PileButton('抽牌堆');
-    this.drawPileBtn.x = 20;
-    this.drawPileBtn.y = 385;
+    this.drawPileBtn.x = pb.x.draw;
+    this.drawPileBtn.y = pb.y;
     this.drawPileBtn.onClick = () => this.showPile('draw');
     this.hudLayer.addChild(this.drawPileBtn);
 
     this.discardPileBtn = new PileButton('弃牌堆');
-    this.discardPileBtn.x = 115;
-    this.discardPileBtn.y = 385;
+    this.discardPileBtn.x = pb.x.discard;
+    this.discardPileBtn.y = pb.y;
     this.discardPileBtn.onClick = () => this.showPile('discard');
     this.hudLayer.addChild(this.discardPileBtn);
 
     this.exhaustPileBtn = new PileButton('消耗堆');
-    this.exhaustPileBtn.x = 210;
-    this.exhaustPileBtn.y = 385;
+    this.exhaustPileBtn.x = pb.x.exhaust;
+    this.exhaustPileBtn.y = pb.y;
     this.exhaustPileBtn.onClick = () => this.showPile('exhaust');
     this.hudLayer.addChild(this.exhaustPileBtn);
 
@@ -113,9 +118,12 @@ export class BattleScene {
     this.targetOverlay.onCancel = () => this.cancelTargeting();
     this.modalLayer.addChild(this.targetOverlay);
 
-    // Phase 6 component
+    // Phase 6 components
     this.choiceModal = new ChoiceModal();
     this.modalLayer.addChild(this.choiceModal);
+
+    this.continueOverlay = new ContinueOverlay();
+    this.hudLayer.addChild(this.continueOverlay);
 
     // Phase 7 component
     this.gameOverScreen = new GameOverScreen();
@@ -142,8 +150,12 @@ export class BattleScene {
   setEngine(engine: BattleEngine): void {
     this.engine = engine;
 
-    // Register prompt handler for PendingChoiceAction
+    // Register prompt handler for PendingChoiceAction / WaitForContinueAction
     engine.setPromptHandler(async (prompt: PlayerPrompt): Promise<ChoiceResult> => {
+      if (prompt.promptType === PromptType.CONTINUE) {
+        await this.continueOverlay.showPrompt(prompt.message);
+        return { prompt, chosenCards: [] };
+      }
       return this.choiceModal.showPrompt(prompt);
     });
   }
@@ -197,7 +209,7 @@ export class BattleScene {
       this.enemyPanels = [];
       for (let i = 0; i < enemies.length; i++) {
         const panel = new EnemyStats(enemies[i]!);
-        panel.x = i * 290;
+        panel.x = i * ENEMY_PANEL.gap;
         panel.y = 0;
         this.enemyArea.addChild(panel);
         this.enemyPanels.push(panel);
@@ -292,7 +304,11 @@ export class BattleScene {
     }
 
     this.targetOverlay.show(alive);
-    this.targetOverlay.layoutEnemyHighlights(this.enemyArea.x, this.ctx!.enemies.length);
+    this.targetOverlay.layoutEnemyHighlights(
+      REGIONS.enemyArea.x,
+      REGIONS.enemyArea.y,
+      this.ctx!.enemies.length,
+    );
 
     // Dim the hand area
     this.handArea.alpha = 0.4;
@@ -334,12 +350,13 @@ export class BattleScene {
 
   // ── End turn ─────────────────────────────────────────────
 
-  private handleEndTurn(): void {
+  private async handleEndTurn(): Promise<void> {
     if (!this.engine) return;
     if (!this.ctx!.battle_state.isPlayerTurn) return;
-    this.engine.endPlayerTurn();
+    await this.engine.endPlayerTurn();
     // After endPlayerTurn returns, enemy turns have executed
-    // and startPlayerTurn has been called (if battle isn't over).
+    // (possibly with "continue" pauses between them) and
+    // startPlayerTurn has been called (if battle isn't over).
     // Events have fired → dirty flags set → ticker refreshes.
   }
 

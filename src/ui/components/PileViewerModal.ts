@@ -1,33 +1,12 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
 import { CARD_W, CARD_H, createCardGraphic } from './CardRenderer';
+import { PILE_VIEWER, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX, centerY } from '../layout';
 import type { CardInstance } from '../../card/instance';
 
-const OVERLAY_ALPHA = 0.7;
-const PANEL_W = 700;
-const PANEL_H = 500;
-const PANEL_RADIUS = 10;
-const CARDS_PER_ROW = 5;
-const CARD_GAP = 14;
-
-const TITLE_STYLE = new TextStyle({
-  fontSize: 18,
-  fill: COLORS.textPrimary,
-  fontFamily: 'Arial, sans-serif',
-  fontWeight: 'bold',
-});
-
-const COUNT_STYLE = new TextStyle({
-  fontSize: 14,
-  fill: COLORS.textDim,
-  fontFamily: 'Arial, sans-serif',
-});
-
-const EMPTY_STYLE = new TextStyle({
-  fontSize: 20,
-  fill: COLORS.textDim,
-  fontFamily: 'Arial, sans-serif',
-});
+const TITLE_STYLE = new TextStyle({ ...TYPO.title, fill: COLORS.textPrimary });
+const COUNT_STYLE = new TextStyle({ ...TYPO.subtitle, fill: COLORS.textDim });
+const EMPTY_STYLE = new TextStyle({ ...TYPO.subtitle, fill: COLORS.textDim, fontSize: 20 });
 
 /**
  * Full-screen modal that displays cards in a pile as a non-interactive grid.
@@ -102,18 +81,18 @@ export class PileViewerModal extends Container {
     this.titleText.text = title;
     this.countText.text = `共 ${cards.length} 张`;
 
-    // Position the panel (centered)
-    const px = (1280 - PANEL_W) / 2;
-    const py = (720 - PANEL_H) / 2;
+    const { w: PANEL_W, h: PANEL_H, radius, cardsPerRow, cardGap } = PILE_VIEWER;
+    const px = centerX(PANEL_W);
+    const py = centerY(PANEL_H);
 
     // Draw overlay
     this.overlay.clear();
-    this.overlay.rect(0, 0, 1280, 720).fill({ color: 0x000000, alpha: OVERLAY_ALPHA });
+    this.overlay.rect(0, 0, DESIGN_W, DESIGN_H).fill({ color: 0x000000, alpha: OVERLAY_ALPHAS.pileViewer });
 
     // Draw panel background
     this.panel.clear();
-    this.panel.roundRect(0, 0, PANEL_W, PANEL_H, PANEL_RADIUS).fill(COLORS.panelBg);
-    this.panel.roundRect(0, 0, PANEL_W, PANEL_H, PANEL_RADIUS).stroke({
+    this.panel.roundRect(0, 0, PANEL_W, PANEL_H, radius).fill(COLORS.panelBg);
+    this.panel.roundRect(0, 0, PANEL_W, PANEL_H, radius).stroke({
       color: COLORS.panelBorder,
       width: 2,
     });
@@ -133,22 +112,22 @@ export class PileViewerModal extends Container {
       this.emptyText.visible = true;
     } else {
       // Calculate grid start position (centered within panel)
-      const totalRowWidth = CARDS_PER_ROW * CARD_W + (CARDS_PER_ROW - 1) * CARD_GAP;
+      const totalRowWidth = cardsPerRow * CARD_W + (cardsPerRow - 1) * cardGap;
       const startX = px + (PANEL_W - totalRowWidth) / 2;
       const gridTop = py + 62;
 
       for (let i = 0; i < cards.length; i++) {
         const card = cards[i]!;
-        const col = i % CARDS_PER_ROW;
-        const row = Math.floor(i / CARDS_PER_ROW);
+        const col = i % cardsPerRow;
+        const row = Math.floor(i / cardsPerRow);
 
         const cardGraphic = createCardGraphic(
           card.definition,
           card.currentCost,
           true,
         );
-        cardGraphic.x = startX + col * (CARD_W + CARD_GAP);
-        cardGraphic.y = gridTop + row * (CARD_H + CARD_GAP);
+        cardGraphic.x = startX + col * (CARD_W + cardGap);
+        cardGraphic.y = gridTop + row * (CARD_H + cardGap);
         this.cardArea.addChild(cardGraphic);
       }
     }

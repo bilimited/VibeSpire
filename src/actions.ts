@@ -2,7 +2,7 @@ import { CardZone, CardType } from './card/enums';
 import type { GameContext } from './core/context';
 import type { Character } from './character/base';
 import type { CardInstance } from './card/instance';
-import type { PlayerPrompt, ChoiceResult } from './core/prompt';
+import { createContinuePrompt, type PlayerPrompt, type ChoiceResult } from './core/prompt';
 import type { Power } from './power/base';
 import type { EffectContext } from './card/effect_context';
 import { LogCategory, LogImportance } from './core/log_types';
@@ -640,5 +640,31 @@ export class PendingChoiceAction extends GameAction {
   execute(_ctx: GameContext): void {
     // ActionQueue intercepts this via needsChoice() before execute().
     // If somehow called directly, silently ignore.
+  }
+}
+
+/**
+ * Pauses the ActionQueue to wait for the player to click "继续" (continue).
+ * Used between enemy turns to avoid flooding the battle log.
+ *
+ * Reuses the same needsChoice() → resolvePendingChoices() pattern as
+ * PendingChoiceAction, but the callback always returns no new actions.
+ */
+export class WaitForContinueAction extends GameAction {
+  public prompt: PlayerPrompt;
+  public callback: (result: ChoiceResult, ctx: GameContext) => GameAction[];
+
+  constructor(source: Character, label?: string) {
+    super();
+    this.prompt = createContinuePrompt(source, label);
+    this.callback = () => [];
+  }
+
+  needsChoice(): boolean {
+    return true;
+  }
+
+  execute(_ctx: GameContext): void {
+    // ActionQueue intercepts this via needsChoice() before execute().
   }
 }

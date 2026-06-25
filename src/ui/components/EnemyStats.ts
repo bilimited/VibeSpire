@@ -1,15 +1,13 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
+import { ENEMY_PANEL, TYPO } from '../layout';
 import type { Enemy } from '../../character/enemy';
 
-const NAME_STYLE = new TextStyle({ fontSize: 15, fill: 0xff6666, fontFamily: 'Arial, sans-serif', fontWeight: 'bold' });
-const STAT_STYLE = new TextStyle({ fontSize: 12, fill: COLORS.textPrimary, fontFamily: 'Arial, sans-serif' });
-const DIM_STYLE = new TextStyle({ fontSize: 11, fill: COLORS.textDim, fontFamily: 'Arial, sans-serif' });
-const INTENT_STYLE = new TextStyle({ fontSize: 13, fill: COLORS.textGold, fontFamily: 'Arial, sans-serif' });
-const DEAD_STYLE = new TextStyle({ fontSize: 13, fill: 0x666666, fontFamily: 'Arial, sans-serif' });
-
-const PANEL_W = 260;
-const PANEL_H = 140;
+const NAME_STYLE = new TextStyle({ ...TYPO.enemyName, fill: 0xff6666 });
+const STAT_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textPrimary });
+const DIM_STYLE = new TextStyle({ ...TYPO.powerText, fill: COLORS.textDim });
+const INTENT_STYLE = new TextStyle({ ...TYPO.intentText, fill: COLORS.textGold });
+const DEAD_STYLE = new TextStyle({ ...TYPO.intentText, fill: 0x666666 });
 
 /** Renders a single enemy's HP bar, block, intent, and powers. */
 export class EnemyStats extends Container {
@@ -24,14 +22,16 @@ export class EnemyStats extends Container {
     this.removeChildren();
     const e = this.enemy;
 
+    const { w: PANEL_W, h: PANEL_H, padX, padY } = ENEMY_PANEL;
+
     // Panel background
     const bg = new Graphics();
     bg.roundRect(0, 0, PANEL_W, PANEL_H, 6).fill({ color: COLORS.panelBg, alpha: 0.6 });
     bg.roundRect(0, 0, PANEL_W, PANEL_H, 6).stroke({ color: COLORS.panelBorder, width: 1 });
     this.addChild(bg);
 
-    let cx = 10;
-    let cy = 8;
+    let cx = padX;
+    let cy = padY;
     const alpha = e.isAlive ? 1 : 0.4;
 
     // Name
@@ -42,7 +42,7 @@ export class EnemyStats extends Container {
     this.addChild(name);
 
     if (!e.isAlive) {
-      const deadLabel = new Text({ text: '[阵亡]', style: new TextStyle({ fontSize: 12, fill: 0xcc3333, fontFamily: 'Arial, sans-serif' }) });
+      const deadLabel = new Text({ text: '[阵亡]', style: new TextStyle({ ...TYPO.deadLabel, fill: 0xcc3333 }) });
       deadLabel.x = cx + 80;
       deadLabel.y = cy + 1;
       this.addChild(deadLabel);
@@ -51,7 +51,7 @@ export class EnemyStats extends Container {
     cy += 22;
 
     // HP bar
-    const barW = PANEL_W - 20;
+    const barW = PANEL_W - padX * 2;
     const barH = 14;
     const hpBg = new Graphics();
     hpBg.roundRect(cx, cy, barW, barH, 3).fill(COLORS.hpBarBg);
@@ -68,7 +68,7 @@ export class EnemyStats extends Container {
 
     const hpText = new Text({
       text: `HP ${Math.max(0, e.hp)}/${e.maxHp}`,
-      style: new TextStyle({ fontSize: 11, fill: COLORS.hpText, fontFamily: 'Arial, sans-serif' }),
+      style: new TextStyle({ ...TYPO.powerText, fill: COLORS.hpText }),
     });
     hpText.x = cx;
     hpText.y = cy + 1;
@@ -81,7 +81,7 @@ export class EnemyStats extends Container {
     if (e.block > 0) {
       const blockText = new Text({
         text: `格挡 ${e.block}`,
-        style: new TextStyle({ fontSize: 12, fill: COLORS.blockText, fontFamily: 'Arial, sans-serif' }),
+        style: new TextStyle({ ...TYPO.statSmall, fill: COLORS.blockText }),
       });
       blockText.x = cx;
       blockText.y = cy;
@@ -115,7 +115,7 @@ export class EnemyStats extends Container {
       });
       const powerText = new Text({
         text: parts.join('  '),
-        style: new TextStyle({ fontSize: 11, fill: COLORS.powerText, fontFamily: 'Arial, sans-serif' }),
+        style: new TextStyle({ ...TYPO.powerText, fill: COLORS.powerText }),
       });
       powerText.x = cx;
       powerText.y = cy;

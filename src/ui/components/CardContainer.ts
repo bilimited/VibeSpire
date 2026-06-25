@@ -1,6 +1,7 @@
 import { Container } from 'pixi.js';
 import type { CardInstance } from '../../card/instance';
 import { createCardGraphic } from './CardRenderer';
+import { HOVER } from '../layout';
 
 /** Interactive card wrapper. Adds hover/click behavior to the static card graphic. */
 export class CardContainer extends Container {
@@ -44,12 +45,12 @@ export class CardContainer extends Container {
     if (!this._playable) return;
     this._hovered = hovered;
     if (hovered) {
-      this.scale.set(1.06);
-      this.y -= 15;
+      this.scale.set(HOVER.scale);
+      this.y += HOVER.liftY;
       if (this.parent) this.parent.setChildIndex(this, this.parent.children.length - 1);
     } else {
       this.scale.set(1);
-      this.y += 15;
+      this.y -= HOVER.liftY;
     }
   }
 

@@ -3,9 +3,7 @@ import type { CardInstance } from '../../card/instance';
 import { CardContainer } from './CardContainer';
 import { CARD_W } from './CardRenderer';
 import { COLORS } from './colors';
-
-const HAND_Y = 570;
-const MAX_HAND_WIDTH = 900; // pixels available for cards
+import { REGIONS, DESIGN_W, TYPO } from '../layout';
 
 /** Renders the player's hand as overlapping cards. */
 export class HandArea extends Container {
@@ -17,7 +15,7 @@ export class HandArea extends Container {
   constructor() {
     super();
     this.x = 0;
-    this.y = HAND_Y;
+    this.y = REGIONS.hand.y;
   }
 
   refresh(cards: CardInstance[], playerEnergy: number): void {
@@ -41,10 +39,10 @@ export class HandArea extends Container {
     if (cards.length === 0) {
       const msg = new Text({
         text: '(手牌为空)',
-        style: new TextStyle({ fontSize: 16, fill: COLORS.textDim, fontFamily: 'Arial, sans-serif' }),
+        style: new TextStyle({ ...TYPO.handEmpty, fill: COLORS.textDim }),
       });
       msg.anchor.set(0.5);
-      msg.x = 640;
+      msg.x = DESIGN_W / 2;
       msg.y = 60;
       this.addChild(msg);
     }
@@ -62,17 +60,19 @@ export class HandArea extends Container {
     const count = this.cardContainers.length;
     if (count === 0) return;
 
-    // Calculate overlap so cards fit within MAX_HAND_WIDTH
+    const { maxWidth, minOverlap } = REGIONS.hand;
+
+    // Calculate overlap so cards fit within maxWidth
     const totalRaw = count * CARD_W;
-    const overlap = totalRaw > MAX_HAND_WIDTH
-      ? (totalRaw - MAX_HAND_WIDTH) / (count - 1)
-      : 20; // minimum overlap of 20px when there's plenty of space
+    const overlap = totalRaw > maxWidth
+      ? (totalRaw - maxWidth) / (count - 1)
+      : minOverlap;
 
     const totalWidth = count === 1
       ? CARD_W
       : CARD_W + (CARD_W - overlap) * (count - 1);
 
-    const startX = (1280 - totalWidth) / 2;
+    const startX = (DESIGN_W - totalWidth) / 2;
 
     for (let i = 0; i < count; i++) {
       const cc = this.cardContainers[i]!;

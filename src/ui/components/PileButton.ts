@@ -1,16 +1,8 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
+import { PILE_BTN, TYPO } from '../layout';
 
-const BTN_W = 90;
-const BTN_H = 28;
-const RADIUS = 6;
-
-const LABEL_STYLE = new TextStyle({
-  fontSize: 12,
-  fill: COLORS.button.text,
-  fontFamily: 'Arial, sans-serif',
-  fontWeight: 'bold',
-});
+const LABEL_STYLE = new TextStyle({ ...TYPO.pileBtn, fill: COLORS.button.text });
 
 /**
  * Small reusable button showing a pile name and card count.
@@ -33,8 +25,8 @@ export class PileButton extends Container {
 
     this.labelText = new Text({ text: label + ' 0', style: LABEL_STYLE });
     this.labelText.anchor.set(0.5);
-    this.labelText.x = BTN_W / 2;
-    this.labelText.y = BTN_H / 2;
+    this.labelText.x = PILE_BTN.w / 2;
+    this.labelText.y = PILE_BTN.h / 2;
     this.addChild(this.labelText);
 
     this.eventMode = 'static';
@@ -58,8 +50,8 @@ export class PileButton extends Container {
 
   private draw(color: number): void {
     this.bg.clear();
-    this.bg.roundRect(0, 0, BTN_W, BTN_H, RADIUS).fill(color);
-    this.bg.roundRect(0, 0, BTN_W, BTN_H, RADIUS).stroke({
+    this.bg.roundRect(0, 0, PILE_BTN.w, PILE_BTN.h, PILE_BTN.radius).fill(color);
+    this.bg.roundRect(0, 0, PILE_BTN.w, PILE_BTN.h, PILE_BTN.radius).stroke({
       color: COLORS.panelBorder,
       width: 1,
     });

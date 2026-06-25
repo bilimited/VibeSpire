@@ -1,18 +1,19 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
+import { REGIONS, PLAYER_STATS, TYPO } from '../layout';
 import type { Player } from '../../character/player';
 
-const NAME_STYLE = new TextStyle({ fontSize: 16, fill: COLORS.textPrimary, fontFamily: 'Arial, sans-serif', fontWeight: 'bold' });
-const STAT_STYLE = new TextStyle({ fontSize: 13, fill: COLORS.textPrimary, fontFamily: 'Arial, sans-serif' });
-const DIM_STYLE = new TextStyle({ fontSize: 12, fill: COLORS.textDim, fontFamily: 'Arial, sans-serif' });
-const POWER_STYLE = new TextStyle({ fontSize: 11, fill: COLORS.powerText, fontFamily: 'Arial, sans-serif' });
+const NAME_STYLE = new TextStyle({ ...TYPO.playerName, fill: COLORS.textPrimary });
+const STAT_STYLE = new TextStyle({ ...TYPO.statText, fill: COLORS.textPrimary });
+const DIM_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textDim });
+const POWER_STYLE = new TextStyle({ ...TYPO.powerText, fill: COLORS.powerText });
 
 /** Renders player HP bar, block, energy orbs, and power list. */
 export class PlayerStats extends Container {
   constructor() {
     super();
-    this.x = 20;
-    this.y = 450;
+    this.x = REGIONS.playerStats.x;
+    this.y = REGIONS.playerStats.y;
   }
 
   refresh(player: Player): void {
@@ -24,9 +25,7 @@ export class PlayerStats extends Container {
     this.addChild(name);
 
     // HP bar
-    const hpBarW = 220;
-    const hpBarH = 16;
-    const hpBarY = 22;
+    const { w: hpBarW, h: hpBarH, y: hpBarY } = PLAYER_STATS.hpBar;
 
     const hpBg = new Graphics();
     hpBg.roundRect(0, hpBarY, hpBarW, hpBarH, 3).fill(COLORS.hpBarBg);
@@ -41,7 +40,7 @@ export class PlayerStats extends Container {
 
     const hpText = new Text({
       text: `HP ${player.hp}/${player.maxHp}`,
-      style: new TextStyle({ fontSize: 12, fill: COLORS.hpText, fontFamily: 'Arial, sans-serif' }),
+      style: new TextStyle({ ...TYPO.statSmall, fill: COLORS.hpText }),
     });
     hpText.x = hpBarW + 10;
     hpText.y = hpBarY + 1;
@@ -50,17 +49,19 @@ export class PlayerStats extends Container {
     // Block (only show if > 0)
     let nextY = hpBarY + hpBarH + 6;
     if (player.block > 0) {
+      const { h: blockH, maxVisual } = PLAYER_STATS.blockBar;
+
       const blockBg = new Graphics();
-      blockBg.roundRect(0, nextY, hpBarW, 10, 2).fill(0x0a2030);
+      blockBg.roundRect(0, nextY, hpBarW, blockH, 2).fill(0x0a2030);
       this.addChild(blockBg);
 
       const blockFill = new Graphics();
-      blockFill.roundRect(0, nextY, hpBarW * Math.min(1, player.block / 30), 10, 2).fill(COLORS.blockBarFill);
+      blockFill.roundRect(0, nextY, hpBarW * Math.min(1, player.block / maxVisual), blockH, 2).fill(COLORS.blockBarFill);
       this.addChild(blockFill);
 
       const blockText = new Text({
         text: `格挡 ${player.block}`,
-        style: new TextStyle({ fontSize: 11, fill: COLORS.blockText, fontFamily: 'Arial, sans-serif' }),
+        style: new TextStyle({ ...TYPO.powerText, fill: COLORS.blockText }),
       });
       blockText.x = hpBarW + 10;
       blockText.y = nextY - 2;
@@ -75,10 +76,8 @@ export class PlayerStats extends Container {
     energyLabel.y = nextY;
     this.addChild(energyLabel);
 
-    const orbR = 7;
-    const orbGap = 20;
+    const { r: orbR, gap: orbGap, startX: orbStartX } = PLAYER_STATS.energyOrb;
     const orbY = nextY + 2;
-    const orbStartX = 38;
     for (let i = 0; i < player.maxEnergy; i++) {
       const orb = new Graphics();
       orb.circle(orbStartX + i * orbGap, orbY, orbR);

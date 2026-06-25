@@ -6,6 +6,8 @@ export enum PromptType {
   CHOOSE_FROM_DRAW_PILE = 'choose_from_draw',
   CHOOSE_FROM_DISCARD = 'choose_from_discard',
   CHOOSE_FROM_EXHAUST = 'choose_from_exhaust',
+  /** Simple "click to continue" prompt — pauses execution between enemy turns. */
+  CONTINUE = 'continue',
 }
 
 export interface PlayerPrompt {
@@ -15,6 +17,18 @@ export interface PlayerPrompt {
   readonly maxChoices: number;
   readonly message: string;
   readonly filter: ((card: CardInstance) => boolean) | null;
+}
+
+/** Factory for a simple "click to continue" prompt between enemy turns. */
+export function createContinuePrompt(source: Character, label?: string): PlayerPrompt {
+  return {
+    promptType: PromptType.CONTINUE,
+    source,
+    minChoices: 0,
+    maxChoices: 0,
+    message: label ?? '继续',
+    filter: null,
+  };
 }
 
 export interface ChoiceResult {

@@ -1,9 +1,8 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
+import { END_TURN_BTN, TYPO, rightEdgeX, bottomEdgeY } from '../layout';
 
-const BTN_W = 130;
-const BTN_H = 48;
-const LABEL_STYLE = new TextStyle({ fontSize: 15, fill: COLORS.button.text, fontFamily: 'Arial, sans-serif', fontWeight: 'bold' });
+const LABEL_STYLE = new TextStyle({ ...TYPO.endTurnBtn, fill: COLORS.button.text });
 
 /** End Turn button. Calls onEndTurn when clicked during player turn. */
 export class EndTurnButton extends Container {
@@ -15,16 +14,16 @@ export class EndTurnButton extends Container {
 
   constructor() {
     super();
-    this.x = 1280 - BTN_W - 30;
-    this.y = 720 - BTN_H - 12;
+    this.x = rightEdgeX(END_TURN_BTN.w);
+    this.y = bottomEdgeY(END_TURN_BTN.h);
 
     this.bg = new Graphics();
     this.addChild(this.bg);
 
     this.labelText = new Text({ text: '结束回合 [E]', style: LABEL_STYLE });
     this.labelText.anchor.set(0.5);
-    this.labelText.x = BTN_W / 2;
-    this.labelText.y = BTN_H / 2;
+    this.labelText.x = END_TURN_BTN.w / 2;
+    this.labelText.y = END_TURN_BTN.h / 2;
     this.addChild(this.labelText);
 
     this.eventMode = 'static';
@@ -49,7 +48,7 @@ export class EndTurnButton extends Container {
 
   private draw(color: number): void {
     this.bg.clear();
-    this.bg.roundRect(0, 0, BTN_W, BTN_H, 8).fill(color);
-    this.bg.roundRect(0, 0, BTN_W, BTN_H, 8).stroke({ color: COLORS.panelBorder, width: 1 });
+    this.bg.roundRect(0, 0, END_TURN_BTN.w, END_TURN_BTN.h, 8).fill(color);
+    this.bg.roundRect(0, 0, END_TURN_BTN.w, END_TURN_BTN.h, 8).stroke({ color: COLORS.panelBorder, width: 1 });
   }
 }

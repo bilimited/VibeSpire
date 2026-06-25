@@ -2,14 +2,18 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
 import { CardType, TargetType } from '../../card/enums';
 import type { CardDefinition } from '../../card/definition';
+import { CARD, TYPO, HOVER } from '../layout';
 
-export const CARD_W = 120;
-export const CARD_H = 170;
+// Re-export for backward compatibility (other components import these)
+export const CARD_W = CARD.w;
+export const CARD_H = CARD.h;
 
-const COST_STYLE = new TextStyle({ fontSize: 16, fill: 0xffffff, fontFamily: 'Arial, sans-serif', fontWeight: 'bold' });
-const NAME_STYLE = new TextStyle({ fontSize: 13, fill: 0xffffff, fontFamily: 'Arial, sans-serif', fontWeight: 'bold', wordWrap: true, wordWrapWidth: CARD_W - 16, align: 'center' });
-const DESC_STYLE = new TextStyle({ fontSize: 10, fill: 0xcccccc, fontFamily: 'Arial, sans-serif', wordWrap: true, wordWrapWidth: CARD_W - 16, align: 'center' });
-const TYPE_STYLE = new TextStyle({ fontSize: 9, fill: 0x888899, fontFamily: 'Arial, sans-serif' });
+const TEXT_PAD = 16; // horizontal padding inside card for word-wrap
+
+const COST_STYLE = new TextStyle({ ...TYPO.cardCost, fill: 0xffffff });
+const NAME_STYLE = new TextStyle({ ...TYPO.cardName, fill: 0xffffff, wordWrap: true, wordWrapWidth: CARD.w - TEXT_PAD, align: 'center' });
+const DESC_STYLE = new TextStyle({ ...TYPO.cardDesc, fill: 0xcccccc, wordWrap: true, wordWrapWidth: CARD.w - TEXT_PAD, align: 'center' });
+const TYPE_STYLE = new TextStyle({ ...TYPO.cardType, fill: 0x888899 });
 
 const TYPE_LABELS: Record<string, string> = {
   [CardType.ATTACK]: 'ATTACK',
@@ -53,18 +57,16 @@ export function createCardGraphic(
   const bg = new Graphics();
   const fillColor = playable ? colors.fill : 0x1a1a1a;
   const borderColor = playable ? colors.border : 0x444444;
-  bg.roundRect(0, 0, CARD_W, CARD_H, 8).fill(fillColor);
-  bg.roundRect(0, 0, CARD_W, CARD_H, 8).stroke({ color: borderColor, width: 1.5 });
+  bg.roundRect(0, 0, CARD.w, CARD.h, CARD.radius).fill(fillColor);
+  bg.roundRect(0, 0, CARD.w, CARD.h, CARD.radius).stroke({ color: borderColor, width: 1.5 });
   c.addChild(bg);
 
   if (!playable) {
-    c.alpha = 0.5;
+    c.alpha = HOVER.unplayableAlpha;
   }
 
   // Cost badge (circle, top-left)
-  const costX = 16;
-  const costY = 16;
-  const costR = 13;
+  const { x: costX, y: costY, r: costR } = CARD.cost;
   const costBg = new Graphics();
   costBg.circle(costX, costY, costR).fill(playable ? 0x1a1a2e : 0x333333);
   costBg.circle(costX, costY, costR).stroke({ color: playable ? borderColor : 0x555555, width: 1 });
@@ -79,23 +81,24 @@ export function createCardGraphic(
   // Card name (below cost badge, centered)
   const name = new Text({ text: def.name, style: NAME_STYLE });
   name.anchor.set(0.5, 0);
-  name.x = CARD_W / 2;
-  name.y = 38;
+  name.x = CARD.w / 2;
+  name.y = CARD.nameY;
   c.addChild(name);
 
   // Description (centered in middle area)
   if (def.description) {
     const desc = new Text({ text: def.description, style: DESC_STYLE });
     desc.anchor.set(0.5, 0);
-    desc.x = CARD_W / 2;
-    desc.y = 78;
+    desc.x = CARD.w / 2;
+    desc.y = CARD.descY;
     c.addChild(desc);
   }
 
   // Separator line
-  const sepY = CARD_H - 36;
+  const sepY = CARD.h - CARD.sepFromBottom;
+  const sepMargin = 20;
   const sep = new Graphics();
-  sep.moveTo(20, sepY).lineTo(CARD_W - 20, sepY).stroke({ color: playable ? borderColor : 0x444444, width: 0.5 });
+  sep.moveTo(sepMargin, sepY).lineTo(CARD.w - sepMargin, sepY).stroke({ color: playable ? borderColor : 0x444444, width: 0.5 });
   c.addChild(sep);
 
   // Type label + target icon (bottom)
@@ -104,8 +107,8 @@ export function createCardGraphic(
   const typeStr = icon ? `${icon} ${typeLabel}` : typeLabel;
   const typeText = new Text({ text: typeStr, style: TYPE_STYLE });
   typeText.anchor.set(0.5, 0);
-  typeText.x = CARD_W / 2;
-  typeText.y = sepY + 4;
+  typeText.x = CARD.w / 2;
+  typeText.y = sepY + CARD.typeYOffset;
   c.addChild(typeText);
 
   // Keyword badges (bottom-right area)
@@ -117,11 +120,11 @@ export function createCardGraphic(
   if (keywords.length > 0) {
     const kwText = new Text({
       text: keywords.join(' '),
-      style: new TextStyle({ fontSize: 8, fill: 0xffaa00, fontFamily: 'Arial, sans-serif' }),
+      style: new TextStyle({ ...TYPO.cardKeywords, fill: 0xffaa00 }),
     });
     kwText.anchor.set(0.5, 0);
-    kwText.x = CARD_W / 2;
-    kwText.y = sepY - 14;
+    kwText.x = CARD.w / 2;
+    kwText.y = sepY + CARD.keywordYOffset;
     c.addChild(kwText);
   }
 

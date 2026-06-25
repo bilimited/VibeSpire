@@ -5,6 +5,7 @@ import {
   PlayCardAction,
   DiscardCardAction,
   ExhaustCardAction,
+  WaitForContinueAction,
 } from '../actions';
 import type { GameContext } from '../core/context';
 import type { CardInstance } from '../card/instance';
@@ -116,7 +117,7 @@ export class BattleEngine {
   }
 
   /** End the player's turn. Discard hand, switch to enemy turn. */
-  endPlayerTurn(): void {
+  async endPlayerTurn(): Promise<void> {
     this.ctx.event_bus.publish({
       type: 'turn_ended',
       turnNumber: this.ctx.battle_state.turnNumber,
@@ -149,7 +150,7 @@ export class BattleEngine {
     this.ctx.action_queue.runAll(this.ctx);
 
     this.ctx.battle_state.phase = BattlePhase.ENEMY_TURN;
-    this.executeEnemyTurn();
+    await this.executeEnemyTurn();
   }
 
   /** Check victory / defeat conditions. */
@@ -189,11 +190,14 @@ export class BattleEngine {
     return await this.promptHandler(prompt);
   }
 
-  /** Execute each alive enemy's turn in order. Cancels any pending choices. */
-  private executeEnemyTurn(): void {
+  /** Execute each alive enemy's turn in order. Pauses between enemies so the
+   *  player can read the battle log before the next enemy acts. */
+  private async executeEnemyTurn(): Promise<void> {
     const aliveEnemies = this.ctx.enemies.filter(e => e.isAlive);
 
-    for (const enemy of aliveEnemies) {
+    for (let i = 0; i < aliveEnemies.length; i++) {
+      const enemy = aliveEnemies[i]!;
+
       this.ctx.event_bus.publish({
         type: 'turn_started',
         turnNumber: this.ctx.battle_state.turnNumber,
@@ -218,6 +222,11 @@ export class BattleEngine {
 
       this.checkBattleEnd();
       if (this.ctx.battle_state.isBattleOver) return;
+
+      // Pause after every enemy's turn so the player can read the battle log.
+      this.ctx.action_queue.push(new WaitForContinueAction(enemy));
+      this.ctx.action_queue.runAll(this.ctx);
+      await this.resolvePendingChoices();
     }
 
     if (!this.ctx.battle_state.isBattleOver) {
