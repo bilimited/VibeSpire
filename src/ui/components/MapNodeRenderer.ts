@@ -9,8 +9,8 @@ export interface MapNodeVisualState {
   isCurrent: boolean;
   /** Is this an adjacent reachable node? */
   isNeighbor: boolean;
-  /** Has this node been cleared? */
-  isCleared: boolean;
+  /** Is this an empty node (battle was won, type === EMPTY)? */
+  isEmpty: boolean;
   /** Is the node being hovered? */
   isHovered: boolean;
 }
@@ -28,7 +28,7 @@ export function createMapNodeGraphic(
 
   // Determine colors based on state
   const borderColor = pickBorderColor(state);
-  const fillColor = state.isCleared
+  const fillColor = state.isEmpty
     ? COLORS.mapNode.cleared.fill
     : COLORS.mapNode.battle.fill;
 
@@ -58,8 +58,8 @@ export function createMapNodeGraphic(
   name.alpha = 0.85;
   c.addChild(name);
 
-  // Cleared checkmark
-  if (state.isCleared) {
+  // Empty node checkmark
+  if (state.isEmpty) {
     const checkStyle = new TextStyle({ ...TYPO.subtitle, fill: COLORS.mapClearedCheck, fontWeight: 'bold' });
     const check = new Text({ text: '✓', style: checkStyle });
     check.anchor.set(0.5, 0);
@@ -75,6 +75,6 @@ function pickBorderColor(state: MapNodeVisualState): number {
   if (state.isCurrent) return COLORS.mapNode.current.border;
   if (state.isHovered)  return COLORS.mapNode.hover.border;
   if (state.isNeighbor) return COLORS.mapNode.neighbor.border;
-  if (state.isCleared)  return COLORS.mapNode.cleared.border;
+  if (state.isEmpty)    return COLORS.mapNode.cleared.border;
   return COLORS.mapNode.battle.border;
 }

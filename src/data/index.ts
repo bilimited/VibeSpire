@@ -47,3 +47,13 @@ export {
   WAR_WOLF_DEF,
 } from './companions/index';
 export type { CompanionDef } from './companions/index';
+
+// ── 敌群 / 敌人池 ──
+export {
+  EnemyGroup,
+  EnemyPool,
+  createEnemyGroup,
+  createChapter1EnemyPool,
+  ALL_CHAPTER_1_GROUPS,
+} from './enemy_groups/index';
+export type { EnemyGroupDef } from './enemy_groups/index';

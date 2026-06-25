@@ -2,6 +2,21 @@ import type { CardDefinition } from '../card/definition';
 import type { CardRegistry } from '../data/cards/registry';
 
 // ═══════════════════════════════════════════════════════════════
+// UnitState — shared out-of-battle state for any unit
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * 任何单位（玩家或随从）的局外持久状态。
+ *
+ * 在战斗之间保留，通过 RunState 在 GameDirector 层管理。
+ * 未来可扩展：持久 Buff、临时修饰符等。
+ */
+export interface UnitState {
+  currentHp: number;
+  maxHp: number;
+}
+
+// ═══════════════════════════════════════════════════════════════
 // 玩家角色
 // ═══════════════════════════════════════════════════════════════
 
@@ -19,28 +34,50 @@ export enum PlayerCharacter {
  * 保存所有在一次"爬塔"过程中需要跨战斗保留的数据：
  * - 牌组（cardId 列表，带升级标记）
  * - 金币
- * - 生命值
+ * - 玩家局外状态（HP 等）
+ * - 随从局外状态（companionId → HP）
  * - 角色
  */
 export class RunState {
   readonly character: PlayerCharacter;
   deck: DeckEntry[];
   gold: number;
-  currentHp: number;
-  maxHp: number;
+
+  /** 玩家局外状态 */
+  playerState: UnitState;
+
+  /** 随从局外状态，keyed by companionId */
+  companionStates: Map<string, UnitState>;
 
   constructor(params: {
     character: PlayerCharacter;
     deck: DeckEntry[];
     gold?: number;
-    currentHp: number;
-    maxHp: number;
+    playerState: UnitState;
   }) {
     this.character = params.character;
     this.deck = [...params.deck];
     this.gold = params.gold ?? 99;
-    this.currentHp = params.currentHp;
-    this.maxHp = params.maxHp;
+    this.playerState = { ...params.playerState };
+    this.companionStates = new Map();
+  }
+
+  // ── Backward-compat HP accessors (delegate to playerState) ──
+
+  get currentHp(): number {
+    return this.playerState.currentHp;
+  }
+
+  set currentHp(value: number) {
+    this.playerState.currentHp = value;
+  }
+
+  get maxHp(): number {
+    return this.playerState.maxHp;
+  }
+
+  set maxHp(value: number) {
+    this.playerState.maxHp = value;
   }
 
   // ── 便捷方法 ──
@@ -66,35 +103,38 @@ export class RunState {
 
   /** 是否仍然存活 */
   get isAlive(): boolean {
-    return this.currentHp > 0;
+    return this.playerState.currentHp > 0;
   }
 
   /** 恢复全部生命 */
   healToFull(): void {
-    this.currentHp = this.maxHp;
+    this.playerState.currentHp = this.playerState.maxHp;
   }
 
   /** 治疗指定点数 */
   heal(amount: number): void {
-    this.currentHp = Math.min(this.currentHp + amount, this.maxHp);
+    this.playerState.currentHp = Math.min(
+      this.playerState.currentHp + amount,
+      this.playerState.maxHp,
+    );
   }
 
   /** 扣除生命 */
   takeDamage(amount: number): void {
-    this.currentHp = Math.max(this.currentHp - amount, 0);
+    this.playerState.currentHp = Math.max(this.playerState.currentHp - amount, 0);
   }
 
   /** 增加最大生命 */
   increaseMaxHp(amount: number): void {
-    this.maxHp += amount;
-    this.currentHp += amount;
+    this.playerState.maxHp += amount;
+    this.playerState.currentHp += amount;
   }
 
   /** 减少最大生命 */
   decreaseMaxHp(amount: number): void {
-    this.maxHp = Math.max(this.maxHp - amount, 1);
-    if (this.currentHp > this.maxHp) {
-      this.currentHp = this.maxHp;
+    this.playerState.maxHp = Math.max(this.playerState.maxHp - amount, 1);
+    if (this.playerState.currentHp > this.playerState.maxHp) {
+      this.playerState.currentHp = this.playerState.maxHp;
     }
   }
 
@@ -128,13 +168,16 @@ export class RunState {
 
   /** 浅拷贝 */
   clone(): RunState {
-    return new RunState({
+    const cloned = new RunState({
       character: this.character,
       deck: [...this.deck],
       gold: this.gold,
-      currentHp: this.currentHp,
-      maxHp: this.maxHp,
+      playerState: { ...this.playerState },
     });
+    for (const [id, state] of this.companionStates) {
+      cloned.companionStates.set(id, { ...state });
+    }
+    return cloned;
   }
 }
 

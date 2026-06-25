@@ -63,7 +63,7 @@ export const ALL_COMPANION_DEFS: CompanionDef[] = [WAR_WOLF_DEF];
 
 /** 根据 CompanionDef 创建 Companion 实例 */
 export function createCompanion(def: CompanionDef): Companion {
-  const companion = new Companion(def.name, def.hp, def.maxHp);
+  const companion = new Companion(def.name, def.hp, def.maxHp, def.companionId);
   companion.intentPattern = new IntentPattern(...def.intents);
   companion.nextIntent = companion.intentPattern.peekNext();
   return companion;

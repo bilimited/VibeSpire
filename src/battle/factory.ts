@@ -12,6 +12,7 @@ import type { CardDefinition } from '../card/definition';
 import type { EnemyRegistry } from '../data/enemies/registry';
 import type { CompanionRegistry } from '../data/companions/registry';
 import type { GameContext } from '../core/context';
+import type { UnitState } from '../run/state';
 
 /**
  * 单场战斗的配置——纯数据，不含注册中心依赖。
@@ -29,6 +30,8 @@ export interface BattleConfig {
   enemyIds: readonly string[];
   /** 随从 ID 列表（从 CompanionRegistry 查找，可选） */
   companionIds?: readonly string[];
+  /** 随从初始 HP 覆盖（companionId → UnitState），用于跨战斗持久化 */
+  companionInitialStates?: ReadonlyMap<string, UnitState>;
   /** 随机种子，默认 42 */
   seed?: number;
 }
@@ -58,10 +61,10 @@ export class BattleFactory {
 
   /** 根据配置创建一场新的战斗 */
   create(config: BattleConfig): BattleInitResult {
-    const { playerName, playerHp, playerMaxHp, deck, enemyIds, companionIds, seed } = config;
+    const { playerName, playerHp, playerMaxHp, deck, enemyIds, companionIds, companionInitialStates, seed } = config;
 
     // ── 玩家 ──
-    const player = new Player(playerName, playerHp, playerMaxHp);
+    const player = new Player(playerName, playerHp, playerMaxHp, 'player');
     player.hand = [];
     player.discardPile = [];
 
@@ -78,6 +81,17 @@ export class BattleFactory {
       if (!companion) throw new Error(`Companion '${id}' not found in registry`);
       return companion;
     });
+
+    // Apply persisted companion HP overrides (cross-battle state)
+    if (companionInitialStates) {
+      for (const comp of companions) {
+        const state = companionInitialStates.get(comp.id);
+        if (state) {
+          comp.hp = state.currentHp;
+          comp.maxHp = state.maxHp;
+        }
+      }
+    }
 
     // ── 组装 ──
     const battleState = new BattleState();

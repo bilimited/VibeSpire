@@ -5,8 +5,8 @@ export class Player extends Character {
   energy: number = 3;
   maxEnergy: number = 3;
 
-  constructor(name: string, hp: number, maxHp: number) {
-    super(name, hp, maxHp);
+  constructor(name: string, hp: number, maxHp: number, id?: string) {
+    super(name, hp, maxHp, id);
   }
 
   /** Start of player turn: refill energy, trigger powers, reset block (unless Barricade). */

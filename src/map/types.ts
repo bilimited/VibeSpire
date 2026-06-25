@@ -1,23 +1,28 @@
 /** 小关卡（节点）类型 */
 export enum MapNodeType {
   BATTLE = 'BATTLE',
+  /** 空白节点——战斗已通过，无内容 */
+  EMPTY = 'EMPTY',
 }
 
 /** 地图上的一个节点（小关卡） */
 export interface MapNode {
   readonly id: string;
-  readonly type: MapNodeType;
+  type: MapNodeType;
   readonly name: string;
   /** 战斗 ID，用于查找对应的敌人配置（未来扩展） */
   readonly battleId: string;
-  cleared: boolean;
+  /** 关卡难度等级范围（用于从 EnemyPool 中筛选敌群） */
+  readonly levelRange?: { readonly min: number; readonly max: number };
+  /** 是否曾经到访过 */
+  visited: boolean;
 }
 
 /** 节点之间的连接边（无向） */
 export interface MapEdge {
   readonly from: string; // MapNode.id
   readonly to: string;   // MapNode.id
-}
+} 
 
 /** 一个大关卡，包含若干节点和它们之间的连接 */
 export interface MapChapter {

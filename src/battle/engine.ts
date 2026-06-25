@@ -14,6 +14,21 @@ import type { PlayerPrompt, ChoiceResult, PromptHandler } from '../core/prompt';
 import type { TurnStartedEvent, TurnEndedEvent } from '../events';
 import { LogCategory, LogImportance } from '../core/log_types';
 import { text, name, num, system } from '../core/log_helpers';
+import type { UnitState } from '../run/state';
+
+// ═══════════════════════════════════════════════════════════════
+// BattleResult — snapshot returned after a battle concludes
+// ═══════════════════════════════════════════════════════════════
+
+export interface BattleResult {
+  outcome: 'victory' | 'defeat';
+  player: UnitState;
+  companions: Array<{ id: string } & UnitState>;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// BattleEngine
+// ═══════════════════════════════════════════════════════════════
 
 export class BattleEngine {
   private ctx: GameContext;
@@ -166,6 +181,26 @@ export class BattleEngine {
       this.ctx.battle_state.isBattleOver = true;
       this.ctx.event_bus.publish({ type: 'battle_ended', result: 'victory' });
     }
+  }
+
+  /**
+   * Return a pure-data snapshot of the battle outcome.
+   * Called by GameDirector after battle ends to sync state back to RunState.
+   */
+  getBattleResult(): BattleResult {
+    return {
+      outcome:
+        this.ctx.battle_state.phase === BattlePhase.VICTORY ? 'victory' : 'defeat',
+      player: {
+        currentHp: this.ctx.player.hp,
+        maxHp: this.ctx.player.maxHp,
+      },
+      companions: this.ctx.companions.map((c) => ({
+        id: c.id,
+        currentHp: c.hp,
+        maxHp: c.maxHp,
+      })),
+    };
   }
 
   // ── Private ───────────────────────────────────────────

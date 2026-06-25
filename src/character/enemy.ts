@@ -57,8 +57,9 @@ export class Enemy extends Character {
     hp: number,
     maxHp: number,
     intentPattern?: IntentPattern,
+    id?: string,
   ) {
-    super(name, hp, maxHp);
+    super(name, hp, maxHp, id);
     this.intentPattern = intentPattern ?? null;
   }
 

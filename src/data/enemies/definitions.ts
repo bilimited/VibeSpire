@@ -124,8 +124,8 @@ export const ALL_ENEMY_DEFS: EnemyDef[] = [CULTIST_DEF, SENTRY_DEF, PUPPET_DEF];
 
 /** 根据 EnemyDef 创建 Enemy 实例 */
 export function createEnemy(def: EnemyDef): Enemy {
-  const enemy = new Enemy(def.name, def.hp, def.maxHp);
-  enemy.intentPattern = new IntentPattern(...def.intents);
-  enemy.nextIntent = enemy.intentPattern.peekNext();
+  const pattern = new IntentPattern(...def.intents);
+  const enemy = new Enemy(def.name, def.hp, def.maxHp, pattern, def.enemyId);
+  enemy.nextIntent = pattern.peekNext();
   return enemy;
 }

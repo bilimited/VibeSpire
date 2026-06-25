@@ -12,7 +12,7 @@ import { Enemy } from './enemy';
  * resolvers that pick random enemies instead of player targets.
  */
 export class Companion extends Enemy {
-  constructor(name: string, hp: number, maxHp: number) {
-    super(name, hp, maxHp);
+  constructor(name: string, hp: number, maxHp: number, id?: string) {
+    super(name, hp, maxHp, undefined, id);
   }
 }

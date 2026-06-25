@@ -7,6 +7,8 @@ import { LogCategory, LogImportance } from '../core/log_types';
 import { text, name, powerName as pname } from '../core/log_helpers';
 
 export abstract class Character {
+  /** Stable identifier (e.g. companionId, enemyId). Empty string if not set. */
+  id: string;
   name: string;
   hp: number;
   maxHp: number;
@@ -21,7 +23,8 @@ export abstract class Character {
   removedPile: CardInstance[] = [];
   limbo: CardInstance[] = [];
 
-  constructor(name: string, hp: number, maxHp: number) {
+  constructor(name: string, hp: number, maxHp: number, id: string = '') {
+    this.id = id;
     this.name = name;
     this.hp = hp;
     this.maxHp = maxHp;
