@@ -30,3 +30,20 @@ export {
   BarricadePower,
   FeelNoPainPower,
 } from './powers/index';
+
+// ── 敌人 / 随从 ──
+export {
+  EnemyRegistry,
+  createEnemyRegistry,
+  CULTIST_DEF,
+  SENTRY_DEF,
+  PUPPET_DEF,
+} from './enemies/index';
+export type { EnemyDef } from './enemies/index';
+
+export {
+  CompanionRegistry,
+  createCompanionRegistry,
+  WAR_WOLF_DEF,
+} from './companions/index';
+export type { CompanionDef } from './companions/index';
