@@ -44,15 +44,21 @@ When a card effect needs player input (e.g. choose cards to discard), the effect
 | `src/core/context.ts` | `GameContext` interface — the central dependency hub |
 | `src/core/random.ts` | `SeededRandom` — mulberry32 PRNG (deterministic seed support) |
 | `src/core/prompt.ts` | `PlayerPrompt` / `ChoiceResult` / `PromptHandler` types |
+| `src/core/logger.ts` | `GameLogger` — structured, filterable combat log with colored segments |
+| `src/core/log_types.ts` | `LogCategory`, `LogImportance`, `LogSegment`, `LogEntry`, `GameLogger` types |
+| `src/core/log_helpers.ts` | Colored log segment helpers (`text`, `name`, `damage`, `heal`, `num`, etc.) |
+| `src/card/enums.ts` | `CardType`, `TargetType`, `CardZone` enums |
 | `src/card/definition.ts` | `CardDefinition` — immutable card template |
 | `src/card/instance.ts` | `CardInstance` — runtime card with modifiers and effects |
 | `src/card/effect.ts` | `CardEffect` abstract + 7 built-in effects |
 | `src/card/effect_context.ts` | `EffectContext` — separates card effect deps from circular references |
 | `src/card/component.ts` | `CardComponent` — attachable per-card behavior (event-driven) |
+| `src/card/builtin_components.ts` | Built-in card components (on-draw effects, shuffle-back, etc.) |
 | `src/character/base.ts` | `Character` abstract — HP, block, energy, card zones, Power management |
 | `src/character/player.ts` | `Player` — turn start: refill energy, check block retention |
 | `src/character/enemy.ts` | `Enemy` + `IntentPattern` — cycling intent sequence system |
 | `src/power/base.ts` | `Power` abstract — 10+ hooks, all identity/permissive defaults |
+| `src/power/hooks.ts` | Custom Power reference documentation (usage patterns) |
 | `src/console/battle_console.ts` | Interactive CLI — chalk-based rendering, readline-sync input, prompt handler |
 | `src/console/battle_data.ts` | Concrete Power subclasses, card definitions, custom effects, `buildBattle()` |
 | `src/index.ts` | Entry point — calls `runInteractiveBattle()` |
@@ -88,6 +94,8 @@ src/ui/
     ├── EndTurnButton.ts      # End turn button (bottom-right)
     ├── TargetOverlay.ts      # Enemy highlight for attack target selection
     ├── ChoiceModal.ts        # Full-screen card selection modal (PendingChoiceAction)
+    ├── PileButton.ts         # Small button showing pile name + count (draw/discard/exhaust)
+    ├── PileViewerModal.ts    # Full-screen modal to browse cards in a pile (non-interactive grid)
     └── GameOverScreen.ts     # Victory/defeat overlay
 ```
 
