@@ -44,6 +44,8 @@ export const COLORS = {
   mapNode: {
     /** Battle node fill */
     battle: { fill: 0x1a1020, border: 0xcc4444 },
+    /** Encounter node */
+    encounter: { fill: 0x101a20, border: 0x44aacc },
     /** Cleared node */
     cleared: { fill: 0x101a10, border: 0x44aa44 },
     /** Current position indicator */
@@ -63,4 +65,12 @@ export const COLORS = {
   mapHint: 0x888899,
   mapNodeName: 0xdddddd,
   mapClearedCheck: 0x44cc44,
+
+  // Encounter scene
+  encounter: {
+    panel: { fill: 0x1a1a2e, border: 0x3a3a5a },
+    title: 0xffcc00,
+    text: 0xdddddd,
+    choice: { fill: 0x222244, hover: 0x333366, text: 0xffffff, border: 0x3a3a5a },
+  },
 } as const;

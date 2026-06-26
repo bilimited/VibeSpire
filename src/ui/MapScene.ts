@@ -120,6 +120,7 @@ export class MapScene {
         isCurrent,
         isNeighbor,
         isEmpty: node.type === MapNodeType.EMPTY,
+        isEncounter: node.type === MapNodeType.ENCOUNTER,
         isHovered: false,
       });
 

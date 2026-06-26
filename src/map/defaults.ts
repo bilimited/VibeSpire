@@ -13,11 +13,11 @@ export function createDefaultMap(): GameMap {
 function createChapter1(): MapChapter {
   const nodes = new Map<string, MapNode>();
   const nodeDefs: Omit<MapNode, 'visited'>[] = [
-    { id: 'node_1', type: MapNodeType.BATTLE, name: '起点之森',   battleId: 'default', levelRange: { min: 1, max: 1 } },
-    { id: 'node_2', type: MapNodeType.BATTLE, name: '暗影小径',   battleId: 'default', levelRange: { min: 1, max: 2 } },
-    { id: 'node_3', type: MapNodeType.BATTLE, name: '荒野营地',   battleId: 'default', levelRange: { min: 2, max: 2 } },
-    { id: 'node_4', type: MapNodeType.BATTLE, name: '废弃矿坑',   battleId: 'default', levelRange: { min: 2, max: 3 } },
-    { id: 'node_5', type: MapNodeType.BATTLE, name: '恶魔巢穴',   battleId: 'default', levelRange: { min: 3, max: 3 } },
+    { id: 'node_1', type: MapNodeType.BATTLE,     name: '起点之森',   battleId: 'default', levelRange: { min: 1, max: 1 } },
+    { id: 'node_2', type: MapNodeType.BATTLE,     name: '暗影小径',   battleId: 'default', levelRange: { min: 1, max: 2 } },
+    { id: 'node_3', type: MapNodeType.ENCOUNTER,  name: '神秘祭坛',   battleId: '',         encounterId: 'mysterious_altar' },
+    { id: 'node_4', type: MapNodeType.BATTLE,     name: '废弃矿坑',   battleId: 'default', levelRange: { min: 2, max: 3 } },
+    { id: 'node_5', type: MapNodeType.ENCOUNTER,  name: '古老喷泉',   battleId: '',         encounterId: 'ancient_fountain' },
   ];
   for (const def of nodeDefs) {
     nodes.set(def.id, { ...def, visited: false });

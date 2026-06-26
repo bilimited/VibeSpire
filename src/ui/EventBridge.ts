@@ -34,15 +34,59 @@ export class EventBridge {
 
       // Combat events → stats + log
       case 'attack_started':
-      case 'attacked':
       case 'damage_taken':
-      case 'hp_lost':
-      case 'block_gained':
         this.scene.markDirty('enemy_stats');
         this.scene.markDirty('companion_stats');
         this.scene.markDirty('player_stats');
         this.scene.markDirty('log');
         break;
+
+      case 'hp_lost': {
+        this.scene.markDirty('enemy_stats');
+        this.scene.markDirty('companion_stats');
+        this.scene.markDirty('player_stats');
+        this.scene.markDirty('log');
+        const pos = this.scene.getCharacterCenter(event.character);
+        if (pos) {
+          this.scene.floatingNumbers.spawnDamage(pos.x, pos.y, event.amount);
+        }
+        // Screen shake proportional to damage
+        if (event.amount >= 6) {
+          const shakeIntensity = Math.min(event.amount * 1.2, 16);
+          const shakeDuration = Math.min(14 + Math.round(event.amount * 1.5), 35);
+          this.scene.screenShake.trigger(shakeIntensity, shakeDuration);
+        }
+        break;
+      }
+
+      case 'block_gained': {
+        this.scene.markDirty('enemy_stats');
+        this.scene.markDirty('companion_stats');
+        this.scene.markDirty('player_stats');
+        this.scene.markDirty('log');
+        const pos = this.scene.getCharacterCenter(event.character);
+        if (pos) {
+          this.scene.floatingNumbers.spawnBlock(pos.x, pos.y, event.amount);
+        }
+        break;
+      }
+
+      case 'attacked': {
+        this.scene.markDirty('enemy_stats');
+        this.scene.markDirty('companion_stats');
+        this.scene.markDirty('player_stats');
+        this.scene.markDirty('log');
+        // Show "格挡!" indicator when damage is fully absorbed by block
+        if (event.hpLost === 0 && event.damageDealt > 0) {
+          const pos = this.scene.getCharacterCenter(event.target);
+          if (pos) {
+            this.scene.floatingNumbers.spawnBlocked(pos.x, pos.y);
+          }
+          // Light shake for fully-blocked hit
+          this.scene.screenShake.trigger(5, 14);
+        }
+        break;
+      }
 
       // Turn boundaries → everything
       case 'turn_started':
@@ -73,6 +117,8 @@ export class EventBridge {
         this.scene.markDirty('enemy_stats');
         this.scene.markDirty('companion_stats');
         this.scene.markDirty('log');
+        // Strong shake on kill
+        this.scene.screenShake.trigger(14, 30);
         break;
 
       // Battle lifecycle

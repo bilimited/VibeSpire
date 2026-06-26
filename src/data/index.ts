@@ -57,3 +57,14 @@ export {
   ALL_CHAPTER_1_GROUPS,
 } from './enemy_groups/index';
 export type { EnemyGroupDef } from './enemy_groups/index';
+
+// ── 遭遇 ──
+export { EncounterRegistry, createEncounterRegistry } from './encounters/index';
+export { ConditionType, OutcomeType } from './encounters/index';
+export type {
+  EncounterDef,
+  EncounterStage,
+  EncounterChoice,
+  EncounterCondition,
+  EncounterOutcome,
+} from './encounters/index';

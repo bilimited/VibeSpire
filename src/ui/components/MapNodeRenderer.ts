@@ -9,8 +9,10 @@ export interface MapNodeVisualState {
   isCurrent: boolean;
   /** Is this an adjacent reachable node? */
   isNeighbor: boolean;
-  /** Is this an empty node (battle was won, type === EMPTY)? */
+  /** Is this an empty node (battle/encounter was completed, type === EMPTY)? */
   isEmpty: boolean;
+  /** Is this an encounter node (type === ENCOUNTER)? */
+  isEncounter: boolean;
   /** Is the node being hovered? */
   isHovered: boolean;
 }
@@ -30,7 +32,9 @@ export function createMapNodeGraphic(
   const borderColor = pickBorderColor(state);
   const fillColor = state.isEmpty
     ? COLORS.mapNode.cleared.fill
-    : COLORS.mapNode.battle.fill;
+    : state.isEncounter
+      ? COLORS.mapNode.encounter.fill
+      : COLORS.mapNode.battle.fill;
 
   // Node circle
   const circle = new Graphics();
@@ -58,6 +62,16 @@ export function createMapNodeGraphic(
   name.alpha = 0.85;
   c.addChild(name);
 
+  // Encounter node marker — "?" below circle
+  if (state.isEncounter && !state.isEmpty) {
+    const qStyle = new TextStyle({ ...TYPO.subtitle, fill: COLORS.mapNode.encounter.border, fontWeight: 'bold' });
+    const qMark = new Text({ text: '?', style: qStyle });
+    qMark.anchor.set(0.5, 0);
+    qMark.x = 0;
+    qMark.y = MAP.node.clearedOffsetY;
+    c.addChild(qMark);
+  }
+
   // Empty node checkmark
   if (state.isEmpty) {
     const checkStyle = new TextStyle({ ...TYPO.subtitle, fill: COLORS.mapClearedCheck, fontWeight: 'bold' });
@@ -72,9 +86,10 @@ export function createMapNodeGraphic(
 }
 
 function pickBorderColor(state: MapNodeVisualState): number {
-  if (state.isCurrent) return COLORS.mapNode.current.border;
-  if (state.isHovered)  return COLORS.mapNode.hover.border;
-  if (state.isNeighbor) return COLORS.mapNode.neighbor.border;
-  if (state.isEmpty)    return COLORS.mapNode.cleared.border;
+  if (state.isCurrent)   return COLORS.mapNode.current.border;
+  if (state.isHovered)   return COLORS.mapNode.hover.border;
+  if (state.isNeighbor)  return COLORS.mapNode.neighbor.border;
+  if (state.isEmpty)     return COLORS.mapNode.cleared.border;
+  if (state.isEncounter) return COLORS.mapNode.encounter.border;
   return COLORS.mapNode.battle.border;
 }

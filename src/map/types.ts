@@ -1,7 +1,9 @@
 /** 小关卡（节点）类型 */
 export enum MapNodeType {
   BATTLE = 'BATTLE',
-  /** 空白节点——战斗已通过，无内容 */
+  /** 遭遇节点——非战斗事件 */
+  ENCOUNTER = 'ENCOUNTER',
+  /** 空白节点——战斗/事件已通过，无内容 */
   EMPTY = 'EMPTY',
 }
 
@@ -12,6 +14,8 @@ export interface MapNode {
   readonly name: string;
   /** 战斗 ID，用于查找对应的敌人配置（未来扩展） */
   readonly battleId: string;
+  /** 遭遇 ID，用于查找对应的遭遇配置（ENCOUNTER 类型节点） */
+  readonly encounterId?: string;
   /** 关卡难度等级范围（用于从 EnemyPool 中筛选敌群） */
   readonly levelRange?: { readonly min: number; readonly max: number };
   /** 是否曾经到访过 */

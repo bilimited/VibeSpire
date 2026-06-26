@@ -19,7 +19,9 @@ import { ContinueOverlay } from './components/ContinueOverlay';
 import { GameOverScreen } from './components/GameOverScreen';
 import type { PlayerPrompt, ChoiceResult } from '../core/prompt';
 import { PromptType } from '../core/prompt';
-import { REGIONS, ENEMY_PANEL, COMPANION_PANEL } from './layout';
+import { REGIONS, ENEMY_PANEL, COMPANION_PANEL, PLAYER_STATS } from './layout';
+import { FloatingNumberManager } from './components/FloatingNumber';
+import { ScreenShake } from './components/ScreenShake';
 import { COLORS } from './components/colors';
 
 export type DirtyArea =
@@ -61,6 +63,11 @@ export class BattleScene {
 
   // Highlight overlay for active character during pause
   private highlightGfx: Graphics;
+
+  // FX layer (floating damage numbers, above everything)
+  readonly fxLayer: Container;
+  readonly floatingNumbers: FloatingNumberManager;
+  readonly screenShake: ScreenShake;
 
   // Interaction state
   private pendingCard: CardInstance | null = null;
@@ -145,6 +152,12 @@ export class BattleScene {
     this.highlightGfx = new Graphics();
     this.container.addChild(this.highlightGfx);
 
+    // FX layer (floating numbers, topmost)
+    this.fxLayer = new Container();
+    this.container.addChild(this.fxLayer);
+    this.floatingNumbers = new FloatingNumberManager(this.fxLayer);
+    this.screenShake = new ScreenShake(this.container);
+
     // Keyboard shortcuts
     this.setupKeyboard();
   }
@@ -212,6 +225,10 @@ export class BattleScene {
       this.dirtyFlags.clear();
     }
 
+    // Advance floating number animations
+    this.floatingNumbers.update();
+    this.screenShake.update();
+
     // Update button enabled state based on current phase
     this.endTurnBtn.enabled = this.ctx.battle_state.isPlayerTurn;
 
@@ -220,6 +237,43 @@ export class BattleScene {
   }
 
   // ── Refresh implementations ──────────────────────────────
+
+  /**
+   * Resolve a character's screen-space center coordinates for floating
+   * number placement. Returns null if the character is not on screen.
+   */
+  getCharacterCenter(character: Character): { x: number; y: number } | null {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+
+    // Player
+    if (character === ctx.player) {
+      return {
+        x: REGIONS.playerStats.x + PLAYER_STATS.hpBar.w / 2,
+        y: REGIONS.playerStats.y + PLAYER_STATS.hpBar.y + PLAYER_STATS.hpBar.h / 2,
+      };
+    }
+
+    // Enemy
+    const enemyIdx = ctx.enemies.findIndex((e) => e === character);
+    if (enemyIdx >= 0) {
+      return {
+        x: REGIONS.enemyArea.x + enemyIdx * ENEMY_PANEL.gap + ENEMY_PANEL.w / 2,
+        y: REGIONS.enemyArea.y + ENEMY_PANEL.h / 2,
+      };
+    }
+
+    // Companion
+    const compIdx = ctx.companions.findIndex((c) => c === character);
+    if (compIdx >= 0) {
+      return {
+        x: REGIONS.companionArea.x + compIdx * COMPANION_PANEL.gap + COMPANION_PANEL.w / 2,
+        y: REGIONS.companionArea.y + COMPANION_PANEL.h / 2,
+      };
+    }
+
+    return null;
+  }
 
   private refreshPlayerStats(): void {
     this.playerStats.refresh(this.ctx!.player);

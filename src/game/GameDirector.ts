@@ -1,13 +1,15 @@
 import { MapScene } from '../ui/MapScene';
 import { BattleScene } from '../ui/BattleScene';
+import { EncounterScene } from '../ui/EncounterScene';
 import { EventBridge } from '../ui/EventBridge';
 
 import { BattleFactory } from '../battle/factory';
 import type { BattleConfig } from '../battle/factory';
 
 import { createCardRegistry } from '../data/cards';
-import { createEnemyRegistry, createCompanionRegistry, createChapter1EnemyPool } from '../data/index';
-import type { EnemyPool } from '../data/index';
+import { createEnemyRegistry, createCompanionRegistry, createChapter1EnemyPool, createEncounterRegistry } from '../data/index';
+import type { EnemyPool, EncounterRegistry, EncounterOutcome, EncounterChoice } from '../data/index';
+import { ConditionType, OutcomeType } from '../data/index';
 
 import { createDefaultMap } from '../map/defaults';
 import { MapNodeType } from '../map/types';
@@ -27,7 +29,7 @@ import type { BattleEngine } from '../battle/engine';
  * GameDirector — central orchestrator for the game flow.
  *
  * Owns the high-level lifecycle:
- *   map exploration → battle → map (repeat)
+ *   map exploration → battle / encounter → map (repeat)
  *
  * Responsibilities:
  * - Owns RunState (cross-battle persistence: deck, HP, gold)
@@ -49,10 +51,12 @@ export class GameDirector {
   private companionRegistry!: CompanionRegistry;
   private battleFactory!: BattleFactory;
   private chapterPools!: Map<string, EnemyPool>;
+  private encounterRegistry!: EncounterRegistry;
 
   // Scenes
   private mapScene!: MapScene;
   private activeBattleScene: BattleSceneT | null = null;
+  private activeEncounterScene: EncounterScene | null = null;
   private activeEngine: BattleEngine | null = null;
 
   constructor(pixiApp: PixiApp) {
@@ -66,6 +70,7 @@ export class GameDirector {
     const enemyRegistry = createEnemyRegistry();
     this.companionRegistry = createCompanionRegistry();
     this.battleFactory = new BattleFactory(enemyRegistry, this.companionRegistry);
+    this.encounterRegistry = createEncounterRegistry();
 
     // ── 1b. Create chapter enemy pools ──
     this.chapterPools = new Map();
@@ -208,8 +213,12 @@ export class GameDirector {
     if (!chapter) return;
 
     const node = chapter.nodes.get(nodeId);
-    if (node && node.type === MapNodeType.BATTLE && !node.visited) {
+    if (!node || node.visited) return;
+
+    if (node.type === MapNodeType.BATTLE) {
       this.enterBattle(nodeId);
+    } else if (node.type === MapNodeType.ENCOUNTER) {
+      this.enterEncounter(nodeId);
     }
   }
 
@@ -261,6 +270,219 @@ export class GameDirector {
       companionIds: ['war_wolf'],
       companionInitialStates: this.runState.companionStates,
     };
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // Encounter flow
+  // ═══════════════════════════════════════════════════════════
+
+  private async enterEncounter(nodeId: string): Promise<void> {
+    if (this.activeBattleScene || this.activeEncounterScene) return;
+
+    const chapter = this.gameMap.chapters.get(this.gameMap.currentChapterId);
+    if (!chapter) return;
+
+    const node = chapter.nodes.get(nodeId);
+    if (!node || !node.encounterId) return;
+
+    const encounterDef = this.encounterRegistry.get(node.encounterId);
+    if (!encounterDef) {
+      console.warn(`[VibeSpire] Encounter '${node.encounterId}' not found, skipping`);
+      this.returnEncounterToMap(node, nodeId);
+      return;
+    }
+
+    // Create and mount EncounterScene
+    const encounterScene = new EncounterScene();
+    this.pixiApp.app.stage.addChild(encounterScene.container);
+    this.activeEncounterScene = encounterScene;
+    this.mapScene.container.visible = false;
+
+    // Run encounter stages
+    let currentStageId: string | null = encounterDef.startStageId;
+    let shouldEnd = false;
+    let shouldEnterBattle = false;
+    let pendingBattleEnemyIds: string[] = [];
+    let pendingBattleName = '';
+
+    while (currentStageId && !shouldEnd && !shouldEnterBattle) {
+      const stage = encounterDef.stages.get(currentStageId);
+      if (!stage) {
+        console.warn(`[VibeSpire] Encounter stage '${currentStageId}' not found, ending`);
+        break;
+      }
+
+      // Filter choices by conditions
+      const validChoices = this.filterEncounterChoices(stage.choices);
+      if (validChoices.length === 0) break;
+
+      // Show stage and wait for player choice
+      const chosenId = await encounterScene.showStage(stage, validChoices, this.runState.gold);
+      const chosen = validChoices.find((c) => c.id === chosenId);
+      if (!chosen) break;
+
+      // Process outcomes
+      for (const outcome of chosen.outcomes) {
+        const signal = this.processEncounterOutcome(outcome);
+        if (signal === 'advance') {
+          currentStageId = outcome.targetStageId ?? null;
+          break;
+        }
+        if (signal === 'end_encounter') {
+          shouldEnd = true;
+          break;
+        }
+        if (signal === 'enter_battle') {
+          shouldEnterBattle = true;
+          pendingBattleEnemyIds = [...(outcome.enemyIds ?? [])];
+          pendingBattleName = outcome.battleName ?? '未知的战斗';
+          break;
+        }
+      }
+
+      // If no advance/end/battle signal, end the stage loop
+      if (!shouldEnd && !shouldEnterBattle && currentStageId === stage.id) {
+        currentStageId = null;
+      }
+    }
+
+    // Clean up EncounterScene
+    if (this.activeEncounterScene) {
+      this.pixiApp.app.stage.removeChild(this.activeEncounterScene.container);
+      this.activeEncounterScene = null;
+    }
+
+    // Transition
+    if (shouldEnterBattle) {
+      node.visited = true;
+      this.enterEncounterBattle(node, nodeId, pendingBattleEnemyIds, pendingBattleName);
+    } else {
+      this.returnEncounterToMap(node, nodeId);
+    }
+  }
+
+  /** Evaluate conditions and filter which choices are available. */
+  private filterEncounterChoices(choices: readonly EncounterChoice[]): EncounterChoice[] {
+    return choices.filter((c) => {
+      if (!c.condition || c.condition.type === ConditionType.ALWAYS) return true;
+      switch (c.condition.type) {
+        case ConditionType.HP_ABOVE:
+          return this.runState.currentHp > (c.condition.value ?? 0);
+        case ConditionType.HP_BELOW:
+          return this.runState.currentHp < (c.condition.value ?? 0);
+        case ConditionType.GOLD_ABOVE:
+          return this.runState.gold >= (c.condition.value ?? 0);
+        case ConditionType.HAS_CARD:
+          return this.runState.deck.some((d) => d.cardId === c.condition!.cardId);
+        default:
+          return true;
+      }
+    });
+  }
+
+  /** Process a single outcome, mutating RunState. Returns flow control signal. */
+  private processEncounterOutcome(outcome: EncounterOutcome): 'continue' | 'end_encounter' | 'advance' | 'enter_battle' {
+    switch (outcome.type) {
+      case OutcomeType.HEAL:
+        if (outcome.value && outcome.value >= 999) {
+          this.runState.healToFull();
+        } else {
+          this.runState.heal(outcome.value ?? 0);
+        }
+        break;
+      case OutcomeType.DAMAGE:
+        this.runState.takeDamage(outcome.value ?? 0);
+        break;
+      case OutcomeType.GAIN_GOLD:
+        this.runState.modifyGold(outcome.value ?? 0);
+        break;
+      case OutcomeType.LOSE_GOLD:
+        this.runState.modifyGold(-(outcome.value ?? 0));
+        break;
+      case OutcomeType.GAIN_CARD:
+        if (outcome.cardId) {
+          this.runState.addCard(outcome.cardId, outcome.upgraded ?? false);
+        }
+        break;
+      case OutcomeType.REMOVE_CARD:
+        if (outcome.cardId) {
+          this.runState.removeCard(outcome.cardId);
+        }
+        break;
+      case OutcomeType.UPGRADE_CARD:
+        if (outcome.cardId) {
+          this.runState.upgradeCard(outcome.cardId);
+        }
+        break;
+      case OutcomeType.INCREASE_MAX_HP:
+        this.runState.increaseMaxHp(outcome.value ?? 0);
+        break;
+      case OutcomeType.DECREASE_MAX_HP:
+        this.runState.decreaseMaxHp(outcome.value ?? 0);
+        break;
+      case OutcomeType.ADVANCE:
+        return 'advance';
+      case OutcomeType.END_ENCOUNTER:
+        return 'end_encounter';
+      case OutcomeType.ENTER_BATTLE:
+        return 'enter_battle';
+    }
+    return 'continue';
+  }
+
+  /** Start a battle triggered by an encounter outcome. */
+  private enterEncounterBattle(node: MapNode, nodeId: string, enemyIds: string[], _battleName: string): void {
+    if (this.activeBattleScene) return;
+
+    const config: BattleConfig = {
+      playerName: '铁甲战士',
+      playerHp: this.runState.currentHp,
+      playerMaxHp: this.runState.maxHp,
+      deck: this.runState.getDeckDefinitions(this.cardRegistry),
+      enemyIds,
+      companionIds: ['war_wolf'],
+      companionInitialStates: this.runState.companionStates,
+    };
+
+    const { ctx, engine } = this.battleFactory.create(config);
+    const battleScene = new BattleScene();
+    battleScene.setContext(ctx);
+    battleScene.setEngine(engine);
+
+    ctx.event_bus.subscribeAll((event) => {
+      if (event.type === 'battle_ended') {
+        setTimeout(() => this.returnToMap(event.result, node, nodeId), 1500);
+      }
+    });
+
+    new EventBridge(ctx, battleScene);
+    this.activeEngine = engine;
+
+    // Seed companion states on first battle
+    if (this.runState.companionStates.size === 0) {
+      for (const comp of ctx.companions) {
+        if (comp.id) {
+          this.runState.companionStates.set(comp.id, {
+            currentHp: comp.hp,
+            maxHp: comp.maxHp,
+          });
+        }
+      }
+    }
+
+    this.pixiApp.app.stage.addChild(battleScene.container);
+    this.activeBattleScene = battleScene;
+    engine.start();
+  }
+
+  /** Return to map after encounter ends (no battle triggered). */
+  private returnEncounterToMap(node: MapNode, nodeId: string): void {
+    node.type = MapNodeType.EMPTY;
+    node.visited = true;
+    this.gameMap.currentNodeId = nodeId;
+    this.mapScene.container.visible = true;
+    this.refreshPartyDisplay();
+    this.mapScene.refresh();
   }
 
   // ═══════════════════════════════════════════════════════════
