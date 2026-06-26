@@ -7,6 +7,7 @@ import {
   ExhaustCardAction,
   WaitForContinueAction,
 } from '../actions';
+import { UseItemAction } from '../items/actions';
 import type { GameContext } from '../core/context';
 import type { CardInstance } from '../card/instance';
 import type { Character } from '../character/base';
@@ -14,7 +15,10 @@ import type { PlayerPrompt, ChoiceResult, PromptHandler } from '../core/prompt';
 import type { TurnStartedEvent, TurnEndedEvent } from '../events';
 import { LogCategory, LogImportance } from '../core/log_types';
 import { text, name, num, system } from '../core/log_helpers';
-import type { UnitState } from '../run/state';
+import type { UnitState, SerializedInventory, SerializedItem } from '../run/state';
+
+import type { Player } from '../character/player';
+import type { ItemInstance, EquippableItemInstance } from '../items/instance';
 
 // ═══════════════════════════════════════════════════════════════
 // BattleResult — snapshot returned after a battle concludes
@@ -24,6 +28,8 @@ export interface BattleResult {
   outcome: 'victory' | 'defeat';
   player: UnitState;
   companions: Array<{ id: string } & UnitState>;
+  /** 物品栏快照（用于同步回 RunState） */
+  inventory: SerializedInventory;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -200,7 +206,18 @@ export class BattleEngine {
         currentHp: c.hp,
         maxHp: c.maxHp,
       })),
+      inventory: serializePlayerInventory(this.ctx.player),
     };
+  }
+
+  // ── Item operations ─────────────────────────────────────
+
+  /** Use a consumable item from inventory. */
+  useItem(itemUid: string, target?: Character): void {
+    this.ctx.action_queue.push(
+      new UseItemAction(this.ctx.player, itemUid, target),
+    );
+    this.ctx.action_queue.runAll(this.ctx);
   }
 
   // ── Private ───────────────────────────────────────────
@@ -336,4 +353,36 @@ export class BattleEngine {
     this.ctx.action_queue.push(new DrawCardsAction(this.ctx.player, 5));
     this.ctx.action_queue.runAll(this.ctx);
   }
+}
+
+// ═══════════════════════════════════════════════════════════
+// Helper: serialize player inventory for BattleResult
+// ═══════════════════════════════════════════════════════════
+
+function itemToSerialized(item: ItemInstance | null): SerializedItem | null {
+  if (!item) return null;
+  return {
+    itemId: item.definition.itemId,
+    uid: item.uid,
+    durability: item.durability,
+    stackCount: item.stackCount,
+  };
+}
+
+function serializePlayerInventory(player: Player): SerializedInventory {
+  const inv = player.inventory;
+  return {
+    weapon: itemToSerialized(inv.weapon),
+    equipment: itemToSerialized(inv.equipment),
+    accessories: [
+      itemToSerialized(inv.accessories[0]),
+      itemToSerialized(inv.accessories[1]),
+    ],
+    items: [
+      itemToSerialized(inv.items[0]),
+      itemToSerialized(inv.items[1]),
+      itemToSerialized(inv.items[2]),
+      itemToSerialized(inv.items[3]),
+    ],
+  };
 }

@@ -2,6 +2,54 @@ import type { CardDefinition } from '../card/definition';
 import type { CardRegistry } from '../data/cards/registry';
 
 // ═══════════════════════════════════════════════════════════════
+// SerializedItem — 物品的跨战斗序列化形式
+// ═══════════════════════════════════════════════════════════════
+
+/** 序列化的物品条目（仅存储必要字段，通过 ItemRegistry 还原完整定义） */
+export interface SerializedItem {
+  itemId: string;
+  uid: string;
+  durability: number;
+  stackCount: number;
+}
+
+/** 序列化的物品栏状态 */
+export interface SerializedInventory {
+  weapon: SerializedItem | null;
+  equipment: SerializedItem | null;
+  accessories: [SerializedItem | null, SerializedItem | null];
+  items: [SerializedItem | null, SerializedItem | null, SerializedItem | null, SerializedItem | null];
+}
+
+/** 创建空的序列化物品栏 */
+export function createEmptySerializedInventory(): SerializedInventory {
+  return {
+    weapon: null,
+    equipment: null,
+    accessories: [null, null],
+    items: [null, null, null, null],
+  };
+}
+
+/** 深拷贝序列化物品栏 */
+export function cloneSerializedInventory(inv: SerializedInventory): SerializedInventory {
+  return {
+    weapon: inv.weapon ? { ...inv.weapon } : null,
+    equipment: inv.equipment ? { ...inv.equipment } : null,
+    accessories: [
+      inv.accessories[0] ? { ...inv.accessories[0] } : null,
+      inv.accessories[1] ? { ...inv.accessories[1] } : null,
+    ],
+    items: [
+      inv.items[0] ? { ...inv.items[0] } : null,
+      inv.items[1] ? { ...inv.items[1] } : null,
+      inv.items[2] ? { ...inv.items[2] } : null,
+      inv.items[3] ? { ...inv.items[3] } : null,
+    ],
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════
 // UnitState — shared out-of-battle state for any unit
 // ═══════════════════════════════════════════════════════════════
 
@@ -49,17 +97,22 @@ export class RunState {
   /** 随从局外状态，keyed by companionId */
   companionStates: Map<string, UnitState>;
 
+  /** 物品栏持久状态 */
+  inventory: SerializedInventory;
+
   constructor(params: {
     character: PlayerCharacter;
     deck: DeckEntry[];
     gold?: number;
     playerState: UnitState;
+    inventory?: SerializedInventory;
   }) {
     this.character = params.character;
     this.deck = [...params.deck];
     this.gold = params.gold ?? 99;
     this.playerState = { ...params.playerState };
     this.companionStates = new Map();
+    this.inventory = params.inventory ?? createEmptySerializedInventory();
   }
 
   // ── Backward-compat HP accessors (delegate to playerState) ──
@@ -173,11 +226,69 @@ export class RunState {
       deck: [...this.deck],
       gold: this.gold,
       playerState: { ...this.playerState },
+      inventory: cloneSerializedInventory(this.inventory),
     });
     for (const [id, state] of this.companionStates) {
       cloned.companionStates.set(id, { ...state });
     }
     return cloned;
+  }
+
+  // ── 物品栏地图操作 ──
+
+  /** 在地图上使用消耗品（直接修改 RunState） */
+  useItemOnMap(uid: string): boolean {
+    const idx = this.inventory.items.findIndex(
+      (s) => s !== null && s.uid === uid,
+    );
+    if (idx === -1) return false;
+    const serialized = this.inventory.items[idx]!;
+    if (serialized.stackCount > 1) {
+      serialized.stackCount -= 1;
+    } else {
+      this.inventory.items[idx] = null;
+    }
+    return true;
+  }
+
+  /** 在地图上添加物品到物品栏（找空闲槽位） */
+  addItemToMap(serialized: SerializedItem): boolean {
+    const idx = this.inventory.items.findIndex((s) => s === null);
+    if (idx === -1) return false;
+    this.inventory.items[idx] = serialized;
+    return true;
+  }
+
+  /** 在地图上移除物品 */
+  removeItemFromMap(uid: string): boolean {
+    // 搜索物品栏
+    for (let i = 0; i < this.inventory.items.length; i++) {
+      if (this.inventory.items[i]?.uid === uid) {
+        this.inventory.items[i] = null;
+        return true;
+      }
+    }
+    // 搜索装备栏
+    if (this.inventory.weapon?.uid === uid) {
+      this.inventory.weapon = null;
+      return true;
+    }
+    if (this.inventory.equipment?.uid === uid) {
+      this.inventory.equipment = null;
+      return true;
+    }
+    for (let i = 0; i < this.inventory.accessories.length; i++) {
+      if (this.inventory.accessories[i]?.uid === uid) {
+        this.inventory.accessories[i] = null;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** 检查物品栏是否已满 */
+  isMapInventoryFull(): boolean {
+    return this.inventory.items.every((s) => s !== null);
   }
 }
 

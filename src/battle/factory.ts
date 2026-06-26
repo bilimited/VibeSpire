@@ -5,14 +5,17 @@ import { ActionQueue } from '../core/action_queue';
 import { EventBus } from '../core/event_bus';
 import { Random } from '../core/random';
 import { createGameLogger } from '../core/logger';
-import { AddCardAction } from '../actions';
+import { AddCardAction, ApplyPowerAction } from '../actions';
 import { CardZone } from '../card/enums';
 import { CardInstance } from '../card/instance';
 import type { CardDefinition } from '../card/definition';
 import type { EnemyRegistry } from '../data/enemies/registry';
 import type { CompanionRegistry } from '../data/companions/registry';
 import type { GameContext } from '../core/context';
-import type { UnitState } from '../run/state';
+import type { UnitState, SerializedInventory } from '../run/state';
+import { ItemInstance, EquippableItemInstance } from '../items/instance';
+import type { ItemRegistry } from '../items/registry';
+import { createEmptyInventory, setSlotItem, findFreeItemSlot } from '../items/inventory_slots';
 
 /**
  * 单场战斗的配置——纯数据，不含注册中心依赖。
@@ -34,6 +37,8 @@ export interface BattleConfig {
   companionInitialStates?: ReadonlyMap<string, UnitState>;
   /** 随机种子，默认 42 */
   seed?: number;
+  /** 物品栏持久状态（从 RunState 传入） */
+  inventory?: SerializedInventory;
 }
 
 /**
@@ -53,10 +58,16 @@ export interface BattleInitResult {
 export class BattleFactory {
   private enemyRegistry: EnemyRegistry;
   private companionRegistry: CompanionRegistry;
+  private itemRegistry: ItemRegistry | null = null;
 
-  constructor(enemyRegistry: EnemyRegistry, companionRegistry: CompanionRegistry) {
+  constructor(
+    enemyRegistry: EnemyRegistry,
+    companionRegistry: CompanionRegistry,
+    itemRegistry?: ItemRegistry,
+  ) {
     this.enemyRegistry = enemyRegistry;
     this.companionRegistry = companionRegistry;
+    this.itemRegistry = itemRegistry ?? null;
   }
 
   /** 根据配置创建一场新的战斗 */
@@ -106,6 +117,11 @@ export class BattleFactory {
       log: createGameLogger(() => battleState.turnNumber),
     };
 
+    // ── 物品栏反序列化 ──
+    if (config.inventory && this.itemRegistry) {
+      this.deserializeInventory(player, config.inventory, ctx);
+    }
+
     // ── 牌组洗入抽牌堆 ──
     for (const def of deck) {
       const card = new CardInstance(def);
@@ -114,5 +130,72 @@ export class BattleFactory {
 
     const engine = new BattleEngine(ctx);
     return { ctx, engine };
+  }
+
+  /** 从序列化数据还原物品栏，并为已装备物品施加 Power */
+  private deserializeInventory(
+    player: Player,
+    serialized: SerializedInventory,
+    ctx: GameContext,
+  ): void {
+    if (!this.itemRegistry) return;
+
+    // 还原武器
+    if (serialized.weapon) {
+      const inst = this.itemRegistry.createInstance(serialized.weapon.itemId, serialized.weapon.uid);
+      if (inst instanceof EquippableItemInstance) {
+        inst.durability = serialized.weapon.durability;
+        inst.stackCount = serialized.weapon.stackCount;
+        setSlotItem(player.inventory, inst.definition.slotType!, inst);
+        const power = inst.createPower();
+        if (power) {
+          new ApplyPowerAction(player, power).execute(ctx);
+        }
+      }
+    }
+
+    // 还原装备
+    if (serialized.equipment) {
+      const inst = this.itemRegistry.createInstance(serialized.equipment.itemId, serialized.equipment.uid);
+      if (inst instanceof EquippableItemInstance) {
+        inst.durability = serialized.equipment.durability;
+        inst.stackCount = serialized.equipment.stackCount;
+        setSlotItem(player.inventory, inst.definition.slotType!, inst);
+        const power = inst.createPower();
+        if (power) {
+          new ApplyPowerAction(player, power).execute(ctx);
+        }
+      }
+    }
+
+    // 还原饰品
+    for (let i = 0; i < 2; i++) {
+      const ser = serialized.accessories[i];
+      if (ser) {
+        const inst = this.itemRegistry.createInstance(ser.itemId, ser.uid);
+        if (inst instanceof EquippableItemInstance) {
+          inst.durability = ser.durability;
+          inst.stackCount = ser.stackCount;
+          setSlotItem(player.inventory, inst.definition.slotType!, inst);
+          const power = inst.createPower();
+          if (power) {
+            new ApplyPowerAction(player, power).execute(ctx);
+          }
+        }
+      }
+    }
+
+    // 还原物品栏
+    for (let i = 0; i < 4; i++) {
+      const ser = serialized.items[i];
+      if (ser) {
+        const inst = this.itemRegistry.createInstance(ser.itemId, ser.uid);
+        if (inst) {
+          inst.durability = ser.durability;
+          inst.stackCount = ser.stackCount;
+          player.inventory.items[i] = inst;
+        }
+      }
+    }
   }
 }

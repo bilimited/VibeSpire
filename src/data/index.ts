@@ -58,6 +58,9 @@ export {
 } from './enemy_groups/index';
 export type { EnemyGroupDef } from './enemy_groups/index';
 
+// ── 物品 ──
+export { ItemRegistry, createItemRegistry, ALL_ITEMS } from './items/index';
+
 // ── 遭遇 ──
 export { EncounterRegistry, createEncounterRegistry } from './encounters/index';
 export { ConditionType, OutcomeType } from './encounters/index';

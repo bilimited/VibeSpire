@@ -128,10 +128,29 @@ export class EventBridge {
         this.scene.markDirty('companion_stats');
         this.scene.markDirty('hand');
         this.scene.markDirty('pile');
+        this.scene.markDirty('inventory');
         break;
 
       case 'battle_ended':
         this.scene.markDirty('modal');
+        break;
+
+      // Item events
+      case 'item_acquired':
+      case 'item_used':
+      case 'item_removed':
+      case 'inventory_full':
+        this.scene.markDirty('player_stats');
+        this.scene.markDirty('inventory');
+        this.scene.markDirty('log');
+        break;
+
+      case 'item_equipped':
+      case 'item_unequipped':
+      case 'item_durability_changed':
+        this.scene.markDirty('player_stats');
+        this.scene.markDirty('inventory');
+        this.scene.markDirty('log');
         break;
     }
   }

@@ -207,6 +207,16 @@ export const PILE_VIEWER = {
   cardsPerRow: 5,
 };
 
+export const INV_BTN = scaled({
+  w: 100,
+  h: 28,
+  radius: 6,
+});
+
+export const INV_PANEL = {
+  ...scaled({ w: 520, h: 440 }),
+};
+
 // ═══════════════════════════════════════════════════════════════
 // Position helper functions
 // ═══════════════════════════════════════════════════════════════

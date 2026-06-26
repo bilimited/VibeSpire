@@ -15,6 +15,7 @@ export enum ConditionType {
   HP_BELOW = 'hp_below',
   GOLD_ABOVE = 'gold_above',
   HAS_CARD = 'has_card',
+  HAS_ITEM = 'has_item',
   ALWAYS = 'always',
 }
 
@@ -22,6 +23,7 @@ export interface EncounterCondition {
   readonly type: ConditionType;
   readonly value?: number;
   readonly cardId?: string;
+  readonly itemId?: string;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -38,6 +40,8 @@ export enum OutcomeType {
   UPGRADE_CARD = 'upgrade_card',
   INCREASE_MAX_HP = 'increase_max_hp',
   DECREASE_MAX_HP = 'decrease_max_hp',
+  GAIN_ITEM = 'gain_item',
+  LOSE_ITEM = 'lose_item',
   ADVANCE = 'advance',
   END_ENCOUNTER = 'end_encounter',
   ENTER_BATTLE = 'enter_battle',
@@ -48,6 +52,8 @@ export interface EncounterOutcome {
   readonly value?: number;
   readonly cardId?: string;
   readonly upgraded?: boolean;
+  /** For GAIN_ITEM / LOSE_ITEM: item ID from ItemRegistry */
+  readonly itemId?: string;
   /** For ADVANCE: which stage to jump to */
   readonly targetStageId?: string;
   /** For ENTER_BATTLE: enemy IDs for the custom encounter */

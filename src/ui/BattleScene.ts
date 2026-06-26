@@ -17,12 +17,17 @@ import { TargetOverlay } from './components/TargetOverlay';
 import { ChoiceModal } from './components/ChoiceModal';
 import { ContinueOverlay } from './components/ContinueOverlay';
 import { GameOverScreen } from './components/GameOverScreen';
+import { InventoryButton } from './components/InventoryButton';
+import { InventoryPanel } from './components/InventoryPanel';
+import type { InventoryPanelCallbacks } from './components/InventoryPanel';
 import type { PlayerPrompt, ChoiceResult } from '../core/prompt';
 import { PromptType } from '../core/prompt';
-import { REGIONS, ENEMY_PANEL, COMPANION_PANEL, PLAYER_STATS } from './layout';
+import { REGIONS, ENEMY_PANEL, COMPANION_PANEL, PLAYER_STATS, INV_BTN } from './layout';
 import { FloatingNumberManager } from './components/FloatingNumber';
 import { ScreenShake } from './components/ScreenShake';
 import { COLORS } from './components/colors';
+import { getEquippedItems } from '../items/inventory_slots';
+
 
 export type DirtyArea =
   | 'player_stats'
@@ -31,7 +36,8 @@ export type DirtyArea =
   | 'hand'
   | 'log'
   | 'modal'
-  | 'pile';
+  | 'pile'
+  | 'inventory';
 
 export class BattleScene {
   readonly container: Container;
@@ -60,6 +66,8 @@ export class BattleScene {
   private choiceModal: ChoiceModal;
   private continueOverlay: ContinueOverlay;
   private gameOverScreen: GameOverScreen;
+  private inventoryBtn: InventoryButton;
+  private inventoryPanel: InventoryPanel;
 
   // Highlight overlay for active character during pause
   private highlightGfx: Graphics;
@@ -144,6 +152,17 @@ export class BattleScene {
     this.continueOverlay = new ContinueOverlay();
     this.hudLayer.addChild(this.continueOverlay);
 
+    // Inventory button
+    this.inventoryBtn = new InventoryButton();
+    this.inventoryBtn.x = REGIONS.pileButtons.x.exhaust + 100;
+    this.inventoryBtn.y = REGIONS.pileButtons.y;
+    this.inventoryBtn.onClick = () => this.toggleInventory();
+    this.hudLayer.addChild(this.inventoryBtn);
+
+    // Inventory panel (modal)
+    this.inventoryPanel = new InventoryPanel();
+    this.modalLayer.addChild(this.inventoryPanel);
+
     // Phase 7 component
     this.gameOverScreen = new GameOverScreen();
     this.modalLayer.addChild(this.gameOverScreen);
@@ -219,6 +238,9 @@ export class BattleScene {
             break;
           case 'pile':
             this.refreshPileButtons();
+            break;
+          case 'inventory':
+            this.refreshInventory();
             break;
         }
       }
@@ -377,6 +399,36 @@ export class BattleScene {
     this.exhaustPileBtn.visible = p.exhaustPile.length > 0;
   }
 
+  private refreshInventory(): void {
+    if (!this.ctx) return;
+    const p = this.ctx.player;
+    const inv = p.inventory;
+    const count = inv.items.filter((s) => s !== null).length;
+    this.inventoryBtn.setItemCount(count);
+    this.inventoryPanel.refresh();
+  }
+
+  private toggleInventory(): void {
+    if (!this.ctx || !this.engine) return;
+    if (this.inventoryPanel.isOpen) {
+      this.inventoryPanel.hide();
+      return;
+    }
+    const callbacks: InventoryPanelCallbacks = {
+      onUseItem: (uid) => {
+        this.engine!.useItem(uid);
+        this.markDirty('player_stats');
+        this.markDirty('inventory');
+        this.markDirty('log');
+        this.inventoryPanel.hide();
+      },
+      onClose: () => {
+        // Panel closed
+      },
+    };
+    this.inventoryPanel.show(this.ctx.player.inventory, callbacks, 'battle');
+  }
+
   private showPile(pile: 'draw' | 'discard' | 'exhaust'): void {
     if (!this.ctx) return;
     const player = this.ctx.player;
@@ -504,10 +556,14 @@ export class BattleScene {
     window.addEventListener('keydown', (e) => {
       if (!this.ctx || !this.engine) return;
 
-      // Escape to cancel targeting
+      // Escape to cancel targeting or close modals
       if (e.key === 'Escape') {
         if (this.pendingCard) {
           this.cancelTargeting();
+          return;
+        }
+        if (this.inventoryPanel.isOpen) {
+          this.inventoryPanel.hide();
           return;
         }
         if (this.pileViewerModal.isOpen) {
@@ -522,6 +578,14 @@ export class BattleScene {
         // Only if not typing in an input
         if (e.target === document.body) {
           this.handleEndTurn();
+        }
+        return;
+      }
+
+      // 'I' or 'i' to toggle inventory
+      if (e.key === 'i' || e.key === 'I') {
+        if (e.target === document.body) {
+          this.toggleInventory();
         }
         return;
       }

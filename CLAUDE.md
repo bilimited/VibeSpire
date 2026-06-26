@@ -14,18 +14,31 @@ npm run check      # Type-check only (tsc --noEmit)
 
 ## Architecture
 
-This is a Slay-the-Spire-inspired card battle engine (Node.js + TypeScript, ESM). Engine and UI are fully decoupled via `setPromptHandler()`.
+This is a Slay-the-Spire-inspired roguelike card game (Node.js + TypeScript, ESM). The game has two layers: a **meta-game layer** (map exploration, encounters, cross-battle persistence) and a **battle layer** (card combat engine). The battle engine and UI are fully decoupled via `setPromptHandler()`.
 
-### Core data flow
+### Meta-game architecture (GameDirector → RunState)
+
+```
+MapScene ←→ GameDirector ←→ BattleScene / EncounterScene
+                │
+           RunState (deck, HP, gold, companions, inventory — persists across battles)
+```
+
+- **`GameDirector`** (`src/game/GameDirector.ts`) is the central orchestrator. It owns `RunState`, creates/destroys battle instances, and manages scene transitions.
+- **`RunState`** (`src/run/state.ts`) holds all cross-battle persistent data: deck (cardId list), player HP, gold, companion states, inventory. Map-layer state changes are plain method calls (no ActionQueue/EventBus involved).
+- **Each battle** gets a fresh `GameContext` with its own `ActionQueue` and `EventBus`. After battle ends, the result is synced back into `RunState`.
+- **EventBus** is fully domain-agnostic (pure pub/sub on `{type: string}`) — reusable in any context. **ActionQueue** is battle-scoped because `GameContext` requires `Player`, `Enemy[]`, `BattleState`, etc.
+
+### Battle-layer data flow
 
 ```
 CardEffect → pushes GameAction → ActionQueue executes → mutates GameContext → publishes GameEvent → Power hooks react
 ```
 
 1. **CardEffects** never mutate state directly; they create `GameAction` objects and push them onto the `ActionQueue`.
-2. **Actions** (`actions.ts`, 13 subclasses of `GameAction`) are the sole entry point for state changes. `DamageAction`, `GainBlockAction`, `DrawCardsAction`, `ApplyPowerAction`, `KillAction`, `PlayCardAction`, etc.
-3. **Events** (`events.ts`) use a 18-member discriminated union on `type`. `EventBus` supports type-specific `subscribe()` and `subscribeAll()` for global listeners.
-4. **Powers** (`power/base.ts`) intervene via numeric hooks (`modifyDamageDealt`, `modifyDamageTaken`, `modifyBlockGained`, `modifyCardCost`, `modifyDrawCount`), rule hooks (`canDraw`, `canPlayCard`, `shouldRetainBlock`, `modifyPlayCount`, `shouldExhaustCard`), and event callbacks (`onEvent`).
+2. **Actions** (`actions.ts`, 17 subclasses of `GameAction`) are the sole entry point for battle state changes. `DamageAction`, `GainBlockAction`, `DrawCardsAction`, `DiscardCardAction`, `MoveCardAction`, `ExhaustCardAction`, `RemoveCardAction`, `ApplyPowerAction`, `GainEnergyAction`, `HealAction`, `IndirectDamageAction`, `LoseHpAction`, `AddCardAction`, `KillAction`, `PlayCardAction`, `PendingChoiceAction`, `WaitForContinueAction`.
+3. **Events** (`events.ts`) use a 27-member discriminated union on `type` (card events, combat events, turn/battle lifecycle, power events, item events). `EventBus` supports type-specific `subscribe()` and `subscribeAll()` for global listeners.
+4. **Powers** (`power/base.ts`) intervene via numeric hooks (`modifyDamageDealt`, `modifyDamageTaken`, `modifyBlockGained`, `modifyCardCost`, `modifyDrawCount`), rule hooks (`canDraw`, `canPlayCard`, `shouldRetainBlock`, `modifyPlayCount`, `shouldExhaustCard`), lifecycle hooks (`onApply`, `onRemove`, `onStack`, `onTurnStart`, `onTurnEnd`), and event callbacks (`onEvent`).
 
 ### Player interaction (PendingChoiceAction)
 
@@ -33,15 +46,34 @@ When a card effect needs player input (e.g. choose cards to discard), the effect
 
 ### Key modules
 
+#### Meta-game layer
+
 | Module | Role |
 |--------|------|
-| `src/actions.ts` | All 13 `GameAction` subclasses — the only state mutation surface |
-| `src/events.ts` | `GameEvent` discriminated union + `AnyGameEvent` type |
+| `src/game/GameDirector.ts` | Central orchestrator — owns RunState, manages map↔battle↔encounter transitions |
+| `src/run/state.ts` | `RunState` — cross-battle persistence (deck, HP, gold, companions, inventory) |
+| `src/map/types.ts` | `GameMap`, `MapNode`, `MapNodeType` — chapter/node graph types |
+| `src/map/defaults.ts` | `createDefaultMap()` — builds the default chapter 1 map |
+| `src/battle/factory.ts` | `BattleFactory` — creates `{ctx, engine}` from `BattleConfig` |
+| `src/data/cards/registry.ts` | `CardRegistry` — card definition lookup by id |
+| `src/data/enemies/registry.ts` | `EnemyRegistry` — enemy definition lookup |
+| `src/data/companions/registry.ts` | `CompanionRegistry` — companion definition lookup |
+| `src/data/enemy_groups/` | `EnemyPool` — weighted enemy group selection by level range |
+| `src/data/encounters/` | `EncounterRegistry` — event-stage-choice-outcome encounter definitions |
+| `src/data/items/` | `ItemRegistry` — item definition lookup (consumables, equipment, accessories) |
+| `src/character/companion.ts` | `Companion` — ally character alongside the player |
+
+#### Battle engine (core)
+
+| Module | Role |
+|--------|------|
+| `src/actions.ts` | All 17 `GameAction` subclasses — the only battle state mutation surface |
+| `src/events.ts` | `GameEvent` discriminated union (27 members) + `AnyGameEvent` type |
 | `src/battle/engine.ts` | `BattleEngine` — turn flow, target resolution, pending choice handling |
 | `src/battle/state.ts` | `BattlePhase` enum + `BattleState` |
 | `src/core/action_queue.ts` | `ActionQueue` with pause/resume for player choices |
-| `src/core/event_bus.ts` | `EventBus` — typed pub/sub |
-| `src/core/context.ts` | `GameContext` interface — the central dependency hub |
+| `src/core/event_bus.ts` | `EventBus` — domain-agnostic typed pub/sub |
+| `src/core/context.ts` | `GameContext` interface — battle-scoped dependency hub |
 | `src/core/random.ts` | `SeededRandom` — mulberry32 PRNG (deterministic seed support) |
 | `src/core/prompt.ts` | `PlayerPrompt` / `ChoiceResult` / `PromptHandler` types |
 | `src/core/logger.ts` | `GameLogger` — structured, filterable combat log with colored segments |
@@ -51,14 +83,16 @@ When a card effect needs player input (e.g. choose cards to discard), the effect
 | `src/card/definition.ts` | `CardDefinition` — immutable card template |
 | `src/card/instance.ts` | `CardInstance` — runtime card with modifiers and effects |
 | `src/card/effect.ts` | `CardEffect` abstract + 7 built-in effects |
-| `src/card/effect_context.ts` | `EffectContext` — separates card effect deps from circular references |
+| `src/card/effect_context.ts` | `EffectContext` — card effect execution context |
 | `src/card/component.ts` | `CardComponent` — attachable per-card behavior (event-driven) |
 | `src/card/builtin_components.ts` | Built-in card components (on-draw effects, shuffle-back, etc.) |
-| `src/character/base.ts` | `Character` abstract — HP, block, energy, card zones, Power management |
+| `src/character/base.ts` | `Character` abstract — HP, block, energy, card zones, Power/Item management |
 | `src/character/player.ts` | `Player` — turn start: refill energy, check block retention |
 | `src/character/enemy.ts` | `Enemy` + `IntentPattern` — cycling intent sequence system |
-| `src/power/base.ts` | `Power` abstract — 10+ hooks, all identity/permissive defaults |
+| `src/power/base.ts` | `Power` abstract — 12 hooks, all identity/permissive defaults |
 | `src/power/hooks.ts` | Custom Power reference documentation (usage patterns) |
+| `src/items/instance.ts` | `ItemInstance`, `EquippableItemInstance` — runtime item objects |
+| `src/items/definitions.ts` | `ItemDefinition`, `EquippableItemDefinition`, `SlotType` — item templates |
 | `src/console/battle_console.ts` | Interactive CLI — chalk-based rendering, readline-sync input, prompt handler |
 | `src/console/battle_data.ts` | Concrete Power subclasses, card definitions, custom effects, `buildBattle()` |
 | `src/index.ts` | Entry point — calls `runInteractiveBattle()` |
@@ -79,14 +113,18 @@ The graphical UI is built with Pixi.js v8, procedurally rendered (no art assets)
 
 ```
 src/ui/
-├── index.ts                  # Entry: PixiApp.init() → buildBattle() → wire scene
+├── index.ts                  # Entry: PixiApp.init() → GameDirector.start()
 ├── PixiApp.ts                # Application bootstrap, canvas mount, CSS scaling
-├── BattleScene.ts            # Container tree, dirty-flag loop, interaction dispatch
-├── EventBridge.ts            # EventBus subscription → dirty flags
+├── BattleScene.ts            # Battle container tree, dirty-flag loop, interaction dispatch
+├── MapScene.ts               # Map exploration — node graph, click-to-move
+├── EncounterScene.ts         # Encounter/event screen — stage-choice-outcome flow
+├── EventBridge.ts            # EventBus subscription → dirty flags + VFX triggers
+├── layout.ts                 # Shared layout constants
 └── components/
     ├── colors.ts             # Shared palette (type colors, UI chrome)
     ├── PlayerStats.ts        # HP bar, block, energy orbs, power list
     ├── EnemyStats.ts         # HP bar, block, intent text, power list
+    ├── CompanionStats.ts     # Companion HP bar, block, power list
     ├── BattleLog.ts          # Scrollable log panel (hook into ctx.log)
     ├── CardRenderer.ts       # Static card graphic factory (Graphics + Text)
     ├── CardContainer.ts      # Interactive card wrapper (hover, click)
@@ -95,8 +133,17 @@ src/ui/
     ├── TargetOverlay.ts      # Enemy highlight for attack target selection
     ├── ChoiceModal.ts        # Full-screen card selection modal (PendingChoiceAction)
     ├── PileButton.ts         # Small button showing pile name + count (draw/discard/exhaust)
-    ├── PileViewerModal.ts    # Full-screen modal to browse cards in a pile (non-interactive grid)
-    └── GameOverScreen.ts     # Victory/defeat overlay
+    ├── PileViewerModal.ts    # Full-screen modal to browse cards in a pile
+    ├── GameOverScreen.ts     # Victory/defeat overlay
+    ├── ContinueOverlay.ts    # "Click to continue" overlay (WaitForContinueAction)
+    ├── ScreenShake.ts        # Screen shake VFX on damage/kill
+    ├── FloatingNumber.ts     # Floating damage/block numbers
+    ├── InventoryButton.ts    # Toggle inventory panel button
+    ├── InventoryPanel.ts     # Inventory panel — item slots, use/drop
+    ├── EquipmentView.ts      # Equipment slots display (weapon, armor, accessories)
+    ├── MapNodeRenderer.ts    # Map node graphic factory (battle, encounter, etc.)
+    ├── MapNodeContainer.ts   # Interactive map node wrapper (hover, click)
+    └── MapEdgeRenderer.ts    # Map edge/connection line renderer
 ```
 
 ### UI update mechanism: event-driven + dirty flags
@@ -104,7 +151,7 @@ src/ui/
 ```
 Engine state change
   → GameEvent published to EventBus
-  → EventBridge.onEvent() maps event type → dirty flag (player_stats | enemy_stats | hand | log | modal)
+  → EventBridge.onEvent() maps event type → dirty flag(s) + VFX triggers
   → BattleScene.markDirty(area)
   → Pixi.js ticker frame fires
   → BattleScene.update() iterates dirty flags, calls component.refresh()
@@ -113,18 +160,31 @@ Engine state change
 
 **Why destroy-and-rebuild**: Simple, correct, no state reconciliation bugs. Performance is fine for ~10 cards + 2 characters.
 
+**VFX triggers**: Some events also fire immediate visual effects via EventBridge:
+- `hp_lost` → floating damage number + screen shake (intensity ∝ damage)
+- `block_gained` → floating block number
+- `attacked` with fully-blocked hit → "blocked!" indicator + light shake
+- `enemy_killed` → strong screen shake
+
 ### Dirty flag mapping (EventBridge)
 
 | Events | Dirty Flags |
 |--------|-------------|
-| `card_drawn/played/discarded/exhausted/moved` | `hand`, `player_stats` |
-| `attack_started/attacked/damage_taken/hp_lost/block_gained` | `enemy_stats`, `player_stats`, `log` |
-| `turn_started/turn_ended` | `player_stats`, `enemy_stats`, `hand` |
+| `card_drawn/played/discarded/exhausted/moved/added/removed` | `hand`, `player_stats`, `pile` |
+| `attack_started/damage_taken` | `enemy_stats`, `companion_stats`, `player_stats`, `log` |
+| `hp_lost` | `enemy_stats`, `companion_stats`, `player_stats`, `log` + floating number + screen shake (if ≥6) |
+| `block_gained` | `enemy_stats`, `companion_stats`, `player_stats`, `log` + floating number |
+| `attacked` | `enemy_stats`, `companion_stats`, `player_stats`, `log` + "blocked!" indicator + shake |
+| `turn_started/turn_ended` | `player_stats`, `enemy_stats`, `companion_stats`, `hand`, `log`, `pile` |
 | `energy_gained` | `player_stats` |
-| `power_applied/power_removed` | `player_stats`, `enemy_stats` |
-| `enemy_killed` | `enemy_stats`, `log` |
-| `battle_started` | `player_stats`, `enemy_stats`, `hand` |
+| `power_applied/power_removed` | `player_stats`, `enemy_stats`, `companion_stats` |
+| `enemy_killed` | `enemy_stats`, `companion_stats`, `log` + screen shake |
+| `battle_started` | `player_stats`, `enemy_stats`, `companion_stats`, `hand`, `pile`, `inventory` |
 | `battle_ended` | `modal` |
+| `item_acquired/used/removed/inventory_full` | `player_stats`, `inventory`, `log` |
+| `item_equipped/unequipped/durability_changed` | `player_stats`, `inventory`, `log` |
+
+**Dirty flag glossary**: `hand`, `player_stats`, `enemy_stats`, `companion_stats`, `log`, `pile`, `modal`, `inventory`.
 
 ### Interaction flow
 

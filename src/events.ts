@@ -2,6 +2,8 @@ import type { Character } from './character/base';
 import type { CardInstance } from './card/instance';
 import type { CardZone } from './card/enums';
 import type { Power } from './power/base';
+import type { ItemInstance, EquippableItemInstance } from './items/instance';
+import type { SlotType } from './items/definitions';
 
 // ── Base ─────────────────────────────────────────────────
 
@@ -151,6 +153,55 @@ export interface BlockGainedEvent extends GameEvent {
   readonly amount: number;
 }
 
+// ── Item events ───────────────────────────────────────────
+
+export interface ItemAcquiredEvent extends GameEvent {
+  readonly type: 'item_acquired';
+  readonly item: ItemInstance;
+  readonly character: Character;
+}
+
+export interface ItemUsedEvent extends GameEvent {
+  readonly type: 'item_used';
+  readonly item: ItemInstance;
+  readonly character: Character;
+}
+
+export interface ItemEquippedEvent extends GameEvent {
+  readonly type: 'item_equipped';
+  readonly item: EquippableItemInstance;
+  readonly character: Character;
+  readonly slot: SlotType;
+}
+
+export interface ItemUnequippedEvent extends GameEvent {
+  readonly type: 'item_unequipped';
+  readonly item: EquippableItemInstance;
+  readonly character: Character;
+  readonly slot: SlotType;
+}
+
+export interface ItemRemovedEvent extends GameEvent {
+  readonly type: 'item_removed';
+  readonly item: ItemInstance;
+  readonly character: Character;
+  readonly reason: 'consumed' | 'broken' | 'dropped';
+}
+
+export interface ItemDurabilityChangedEvent extends GameEvent {
+  readonly type: 'item_durability_changed';
+  readonly item: EquippableItemInstance;
+  readonly character: Character;
+  readonly oldDurability: number;
+  readonly newDurability: number;
+}
+
+export interface InventoryFullEvent extends GameEvent {
+  readonly type: 'inventory_full';
+  readonly item: ItemInstance;
+  readonly character: Character;
+}
+
 // ── Discriminated union ──────────────────────────────────
 
 export type AnyGameEvent =
@@ -173,4 +224,11 @@ export type AnyGameEvent =
   | BattleStartedEvent
   | BattleEndedEvent
   | EnergyGainedEvent
-  | BlockGainedEvent;
+  | BlockGainedEvent
+  | ItemAcquiredEvent
+  | ItemUsedEvent
+  | ItemEquippedEvent
+  | ItemUnequippedEvent
+  | ItemRemovedEvent
+  | ItemDurabilityChangedEvent
+  | InventoryFullEvent;

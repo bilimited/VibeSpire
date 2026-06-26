@@ -2,6 +2,7 @@ import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './colors';
 import { REGIONS, PLAYER_STATS, TYPO } from '../layout';
 import type { Player } from '../../character/player';
+import { EquipmentView } from './EquipmentView';
 
 /** Renders player HP bar, block, energy orbs, and power list. */
 export class PlayerStats extends Container {
@@ -110,6 +111,14 @@ export class PlayerStats extends Container {
       powerText.x = 36;
       powerText.y = nextY;
       this.addChild(powerText);
+
+      nextY += 18;
     }
+
+    // Equipment
+    const equipView = new EquipmentView();
+    equipView.refresh(player.inventory);
+    equipView.y = nextY;
+    this.addChild(equipView);
   }
 }

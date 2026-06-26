@@ -1,9 +1,14 @@
 import { Character } from './base';
 import type { GameContext } from '../core/context';
+import { createEmptyInventory } from '../items/inventory_slots';
+import type { InventorySlots } from '../items/inventory_slots';
 
 export class Player extends Character {
   energy: number = 3;
   maxEnergy: number = 3;
+
+  /** 物品栏与装备栏 */
+  inventory: InventorySlots = createEmptyInventory();
 
   constructor(name: string, hp: number, maxHp: number, id?: string) {
     super(name, hp, maxHp, id);

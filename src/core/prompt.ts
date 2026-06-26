@@ -1,5 +1,6 @@
 import type { Character } from '../character/base';
 import type { CardInstance } from '../card/instance';
+import type { ItemInstance } from '../items/instance';
 
 export enum PromptType {
   CHOOSE_FROM_HAND = 'choose_from_hand',
@@ -8,6 +9,8 @@ export enum PromptType {
   CHOOSE_FROM_EXHAUST = 'choose_from_exhaust',
   /** Simple "click to continue" prompt — pauses execution between enemy turns. */
   CONTINUE = 'continue',
+  /** Choose items from inventory (for using consumables in battle). */
+  CHOOSE_FROM_INVENTORY = 'choose_from_inventory',
 }
 
 export interface PlayerPrompt {
@@ -17,6 +20,10 @@ export interface PlayerPrompt {
   readonly maxChoices: number;
   readonly message: string;
   readonly filter: ((card: CardInstance) => boolean) | null;
+  /** Items available for selection (only set when promptType === CHOOSE_FROM_INVENTORY) */
+  readonly availableItems?: readonly ItemInstance[];
+  /** Item filter predicate (only set when promptType === CHOOSE_FROM_INVENTORY) */
+  readonly itemFilter?: ((item: ItemInstance) => boolean) | null;
 }
 
 /** Factory for a simple "click to continue" prompt between enemy turns. */
@@ -34,6 +41,8 @@ export function createContinuePrompt(source: Character, label?: string): PlayerP
 export interface ChoiceResult {
   readonly prompt: PlayerPrompt;
   readonly chosenCards: readonly CardInstance[];
+  /** Chosen items (only set when promptType === CHOOSE_FROM_INVENTORY) */
+  readonly chosenItems?: readonly ItemInstance[];
 }
 
 /** Handler that the UI layer registers to resolve player choices.

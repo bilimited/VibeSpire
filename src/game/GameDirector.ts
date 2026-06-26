@@ -1,4 +1,5 @@
 import { MapScene } from '../ui/MapScene';
+import type { MapInventoryCallbacks } from '../ui/MapScene';
 import { BattleScene } from '../ui/BattleScene';
 import { EncounterScene } from '../ui/EncounterScene';
 import { EventBridge } from '../ui/EventBridge';
@@ -7,19 +8,22 @@ import { BattleFactory } from '../battle/factory';
 import type { BattleConfig } from '../battle/factory';
 
 import { createCardRegistry } from '../data/cards';
-import { createEnemyRegistry, createCompanionRegistry, createChapter1EnemyPool, createEncounterRegistry } from '../data/index';
+import { createEnemyRegistry, createCompanionRegistry, createChapter1EnemyPool, createEncounterRegistry, createItemRegistry } from '../data/index';
 import type { EnemyPool, EncounterRegistry, EncounterOutcome, EncounterChoice } from '../data/index';
 import { ConditionType, OutcomeType } from '../data/index';
+import type { ItemRegistry } from '../data/items';
 
 import { createDefaultMap } from '../map/defaults';
 import { MapNodeType } from '../map/types';
 import type { GameMap, MapNode } from '../map/types';
 
 import { RunState, PlayerCharacter } from '../run/state';
-import type { DeckEntry } from '../run/state';
+import type { DeckEntry, SerializedItem } from '../run/state';
 import { Random } from '../core/random';
 import type { CardRegistry } from '../data/cards/registry';
 import type { CompanionRegistry } from '../data/companions/registry';
+import { generateUid } from '../items/instance';
+import { SlotType, ItemUseTiming } from '../items/definitions';
 
 import type { PixiApp } from '../ui/PixiApp';
 import type { BattleScene as BattleSceneT } from '../ui/BattleScene';
@@ -49,6 +53,7 @@ export class GameDirector {
   private gameMap!: GameMap;
   private cardRegistry!: CardRegistry;
   private companionRegistry!: CompanionRegistry;
+  private itemRegistry!: ItemRegistry;
   private battleFactory!: BattleFactory;
   private chapterPools!: Map<string, EnemyPool>;
   private encounterRegistry!: EncounterRegistry;
@@ -69,7 +74,8 @@ export class GameDirector {
     this.cardRegistry = createCardRegistry();
     const enemyRegistry = createEnemyRegistry();
     this.companionRegistry = createCompanionRegistry();
-    this.battleFactory = new BattleFactory(enemyRegistry, this.companionRegistry);
+    this.itemRegistry = createItemRegistry();
+    this.battleFactory = new BattleFactory(enemyRegistry, this.companionRegistry, this.itemRegistry);
     this.encounterRegistry = createEncounterRegistry();
 
     // ── 1b. Create chapter enemy pools ──
@@ -88,6 +94,9 @@ export class GameDirector {
       playerState: { currentHp: 72, maxHp: 72 },
     });
 
+    // ── 2a. Give initial equipment ──
+    this.grantInitialEquipment();
+
     // ── 3. Create game map ──
     this.gameMap = createDefaultMap();
 
@@ -98,6 +107,9 @@ export class GameDirector {
 
     // ── 5. Wire map callbacks ──
     this.mapScene.onMoveToNode = (nodeId) => this.handleMoveToNode(nodeId);
+
+    // ── 5b. Wire map inventory ──
+    this.wireMapInventory();
 
     // ── 6. Push party status to map HUD ──
     this.refreshPartyDisplay();
@@ -114,6 +126,188 @@ export class GameDirector {
       'color: #ffaa00; font-weight: bold',
       'color: #aaa',
     );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // Initial equipment
+  // ═══════════════════════════════════════════════════════════
+
+  /** Grant starting equipment to the player's RunState. */
+  private grantInitialEquipment(): void {
+    // Pre-equip iron sword in weapon slot
+    this.runState.inventory.weapon = {
+      itemId: 'iron_sword',
+      uid: generateUid(),
+      durability: 50,
+      stackCount: 1,
+    };
+
+    // Pre-equip leather armor in equipment slot
+    this.runState.inventory.equipment = {
+      itemId: 'leather_armor',
+      uid: generateUid(),
+      durability: 40,
+      stackCount: 1,
+    };
+
+    // 2× health potions in bag
+    this.runState.inventory.items[0] = {
+      itemId: 'health_potion',
+      uid: generateUid(),
+      durability: 0,
+      stackCount: 2,
+    };
+
+    // 1× block potion in bag
+    this.runState.inventory.items[1] = {
+      itemId: 'block_potion',
+      uid: generateUid(),
+      durability: 0,
+      stackCount: 1,
+    };
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // Map inventory
+  // ═══════════════════════════════════════════════════════════
+
+  private wireMapInventory(): void {
+    const callbacks: MapInventoryCallbacks = {
+      onEquipItem: (uid) => this.handleMapEquipItem(uid),
+      onUnequipItem: (slot) => this.handleMapUnequipItem(slot),
+      onUseItem: (uid) => this.handleMapUseItem(uid),
+    };
+    this.mapScene.setInventoryContext(
+      this.itemRegistry,
+      this.runState.inventory,
+      callbacks,
+    );
+  }
+
+  /** Equip an item from the bag to its matching equipment slot. */
+  private handleMapEquipItem(uid: string): void {
+    const inv = this.runState.inventory;
+
+    // Find item in bag
+    const bagIdx = inv.items.findIndex((s) => s !== null && s.uid === uid);
+    if (bagIdx === -1) return;
+    const item = inv.items[bagIdx]!;
+
+    // Look up definition for slot type
+    const def = this.itemRegistry.get(item.itemId);
+    if (!def || !def.slotType) return;
+
+    const slot = def.slotType;
+
+    // If target slot occupied, swap old item to bag
+    let oldEquipped: SerializedItem | null = null;
+    switch (slot) {
+      case SlotType.WEAPON:
+        oldEquipped = inv.weapon;
+        inv.weapon = item;
+        break;
+      case SlotType.EQUIPMENT:
+        oldEquipped = inv.equipment;
+        inv.equipment = item;
+        break;
+      case SlotType.ACCESSORY_1:
+        oldEquipped = inv.accessories[0];
+        inv.accessories[0] = item;
+        break;
+      case SlotType.ACCESSORY_2:
+        oldEquipped = inv.accessories[1];
+        inv.accessories[1] = item;
+        break;
+    }
+
+    // Remove from bag
+    inv.items[bagIdx] = null;
+
+    // Put old equipped item back in bag (if any)
+    if (oldEquipped) {
+      const freeIdx = inv.items.findIndex((s) => s === null);
+      if (freeIdx !== -1) {
+        inv.items[freeIdx] = oldEquipped;
+      }
+    }
+
+    this.mapScene.updateInventoryBadge();
+    this.refreshPartyDisplay();
+  }
+
+  /** Unequip an item from a slot back to the bag. */
+  private handleMapUnequipItem(slot: SlotType): void {
+    const inv = this.runState.inventory;
+
+    // Extract item from slot
+    let item: SerializedItem | null = null;
+    switch (slot) {
+      case SlotType.WEAPON:
+        item = inv.weapon;
+        inv.weapon = null;
+        break;
+      case SlotType.EQUIPMENT:
+        item = inv.equipment;
+        inv.equipment = null;
+        break;
+      case SlotType.ACCESSORY_1:
+        item = inv.accessories[0];
+        inv.accessories[0] = null;
+        break;
+      case SlotType.ACCESSORY_2:
+        item = inv.accessories[1];
+        inv.accessories[1] = null;
+        break;
+    }
+    if (!item) return;
+
+    // Put in bag
+    const freeIdx = inv.items.findIndex((s) => s === null);
+    if (freeIdx !== -1) {
+      inv.items[freeIdx] = item;
+    }
+
+    this.mapScene.updateInventoryBadge();
+    this.refreshPartyDisplay();
+  }
+
+  /** Use a consumable item on the map. */
+  private handleMapUseItem(uid: string): void {
+    const inv = this.runState.inventory;
+
+    // Find item in bag
+    const bagIdx = inv.items.findIndex((s) => s !== null && s.uid === uid);
+    if (bagIdx === -1) return;
+    const item = inv.items[bagIdx]!;
+
+    // Look up definition
+    const def = this.itemRegistry.get(item.itemId);
+    if (!def || !def.isConsumable) return;
+
+    // Check timing — BATTLE_ONLY items cannot be used on map
+    if (def.useTiming === ItemUseTiming.BATTLE_ONLY) return;
+
+    // Apply consumable effects (map-level: direct RunState mutation)
+    for (const effect of def.consumableEffects) {
+      switch (effect.effectType) {
+        case 'heal':
+          this.runState.heal(effect.amount ?? 0);
+          break;
+        // Other effect types (gain_block, gain_energy, draw_cards, deal_damage,
+        // apply_power) are battle-only and shouldn't appear on ANYTIME items,
+        // but we silently skip them just in case.
+      }
+    }
+
+    // Reduce stack or remove
+    if (item.stackCount > 1) {
+      item.stackCount -= 1;
+    } else {
+      inv.items[bagIdx] = null;
+    }
+
+    this.mapScene.updateInventoryBadge();
+    this.refreshPartyDisplay();
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -183,6 +377,8 @@ export class GameDirector {
           maxHp: cs.maxHp,
         });
       }
+      // Sync inventory back to RunState
+      this.runState.inventory = br.inventory;
       this.activeEngine = null;
     }
 
@@ -197,6 +393,7 @@ export class GameDirector {
     this.gameMap.currentNodeId = nodeId;
     this.mapScene.container.visible = true;
     this.refreshPartyDisplay();
+    this.mapScene.updateInventoryBadge();
     this.mapScene.refresh();
   }
 
@@ -269,6 +466,7 @@ export class GameDirector {
       enemyIds,
       companionIds: ['war_wolf'],
       companionInitialStates: this.runState.companionStates,
+      inventory: this.runState.inventory,
     };
   }
 
@@ -374,6 +572,8 @@ export class GameDirector {
           return this.runState.gold >= (c.condition.value ?? 0);
         case ConditionType.HAS_CARD:
           return this.runState.deck.some((d) => d.cardId === c.condition!.cardId);
+        case ConditionType.HAS_ITEM:
+          return this.runStateHasItem(c.condition!.itemId ?? '');
         default:
           return true;
       }
@@ -420,6 +620,16 @@ export class GameDirector {
       case OutcomeType.DECREASE_MAX_HP:
         this.runState.decreaseMaxHp(outcome.value ?? 0);
         break;
+      case OutcomeType.GAIN_ITEM:
+        if (outcome.itemId) {
+          this.grantItem(outcome.itemId);
+        }
+        break;
+      case OutcomeType.LOSE_ITEM:
+        if (outcome.itemId) {
+          this.removeItemById(outcome.itemId);
+        }
+        break;
       case OutcomeType.ADVANCE:
         return 'advance';
       case OutcomeType.END_ENCOUNTER:
@@ -442,6 +652,7 @@ export class GameDirector {
       enemyIds,
       companionIds: ['war_wolf'],
       companionInitialStates: this.runState.companionStates,
+      inventory: this.runState.inventory,
     };
 
     const { ctx, engine } = this.battleFactory.create(config);
@@ -482,7 +693,69 @@ export class GameDirector {
     this.gameMap.currentNodeId = nodeId;
     this.mapScene.container.visible = true;
     this.refreshPartyDisplay();
+    this.mapScene.updateInventoryBadge();
     this.mapScene.refresh();
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // Item helpers (map-level)
+  // ═══════════════════════════════════════════════════════════
+
+  /** Check if the player owns an item by itemId anywhere in inventory/equipment. */
+  private runStateHasItem(itemId: string): boolean {
+    const inv = this.runState.inventory;
+    const check = (s: SerializedItem | null) => s !== null && s.itemId === itemId;
+    if (check(inv.weapon)) return true;
+    if (check(inv.equipment)) return true;
+    if (check(inv.accessories[0]) || check(inv.accessories[1])) return true;
+    return inv.items.some(check);
+  }
+
+  /** Grant an item to the player's RunState inventory. */
+  private grantItem(itemId: string): void {
+    const def = this.itemRegistry.get(itemId);
+    if (!def) {
+      console.warn(`[VibeSpire] Item '${itemId}' not found in ItemRegistry`);
+      return;
+    }
+
+    const serialized: SerializedItem = {
+      itemId,
+      uid: generateUid(),
+      durability: def.maxDurability,
+      stackCount: 1,
+    };
+
+    if (!this.runState.addItemToMap(serialized)) {
+      console.warn(`[VibeSpire] Inventory full, cannot acquire item '${itemId}'`);
+    }
+  }
+
+  /** Remove an item by itemId from the player's RunState inventory. */
+  private removeItemById(itemId: string): void {
+    const inv = this.runState.inventory;
+    // Find the first item matching the itemId
+    for (let i = 0; i < inv.items.length; i++) {
+      if (inv.items[i]?.itemId === itemId) {
+        this.runState.removeItemFromMap(inv.items[i]!.uid);
+        return;
+      }
+    }
+    // Also check equipped slots
+    if (inv.weapon?.itemId === itemId) {
+      this.runState.removeItemFromMap(inv.weapon.uid);
+      return;
+    }
+    if (inv.equipment?.itemId === itemId) {
+      this.runState.removeItemFromMap(inv.equipment.uid);
+      return;
+    }
+    for (const acc of inv.accessories) {
+      if (acc?.itemId === itemId) {
+        this.runState.removeItemFromMap(acc.uid);
+        return;
+      }
+    }
   }
 
   // ═══════════════════════════════════════════════════════════
