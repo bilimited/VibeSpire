@@ -21,13 +21,16 @@ This is a Slay-the-Spire-inspired roguelike card game (Node.js + TypeScript, ESM
 ```
 MapScene ←→ GameDirector ←→ BattleScene / EncounterScene
                 │
-           RunState (deck, HP, gold, companions, inventory — persists across battles)
+           RunState (deck, HP, gold, companions, inventory — serialization layer)
+                │
+         persistent GameContext (Player, Companions, Powers, Cards, ActionQueue, EventBus)
 ```
 
-- **`GameDirector`** (`src/game/GameDirector.ts`) is the central orchestrator. It owns `RunState`, creates/destroys battle instances, and manages scene transitions.
-- **`RunState`** (`src/run/state.ts`) holds all cross-battle persistent data: deck (cardId list), player HP, gold, companion states, inventory. Map-layer state changes are plain method calls (no ActionQueue/EventBus involved).
-- **Each battle** gets a fresh `GameContext` with its own `ActionQueue` and `EventBus`. After battle ends, the result is synced back into `RunState`.
-- **EventBus** is fully domain-agnostic (pure pub/sub on `{type: string}`) — reusable in any context. **ActionQueue** is battle-scoped because `GameContext` requires `Player`, `Enemy[]`, `BattleState`, etc.
+- **`GameDirector`** (`src/game/GameDirector.ts`) is the central orchestrator. It owns `RunState`, a **persistent `GameContext`** (created once per run), and a **persistent `BattleEngine`**. It manages scene transitions and map-level actions.
+- **`RunState`** (`src/run/state.ts`) is now a **serialization/deserialization layer** for the persistent `GameContext`. It mirrors Player HP, companion states, deck (DeckEntry list), gold, and inventory into serializable form. `syncFromContext(ctx)` is called after every battle and map-level action to keep RunState in sync.
+- **Persistent GameContext**: Created once by `BattleFactory.createRunContext()` at run start. Player, Companions, Powers, cards, ActionQueue, EventBus all persist across battles. Enemies are spawned/removed per battle via `factory.prepareBattle()` / `factory.cleanupBattle()`.
+- **Map-level state changes now use the Action system**: `HealAction`, `LoseHpAction`, `ChangeMaxHpAction`, `EquipItemAction`, `UnequipItemAction`, `AddItemAction`, `RemoveItemAction`, `UseItemAction` — all work on the persistent `GameContext` both inside and outside battle. EventBus events fire normally; if no `EventBridge` (BattleScene) is active, events are harmless.
+- **EventBus** is fully domain-agnostic (pure pub/sub on `{type: string}`) — reusable in any context. **ActionQueue** is persistent across battles (cleared between battles via `clear()`).
 
 ### Battle-layer data flow
 
@@ -35,8 +38,10 @@ MapScene ←→ GameDirector ←→ BattleScene / EncounterScene
 CardEffect → pushes GameAction → ActionQueue executes → mutates GameContext → publishes GameEvent → Power hooks react
 ```
 
+The same Action/EventBus pipeline works **outside battle** for map-level operations (encounter outcomes, item use, equip/unequip).
+
 1. **CardEffects** never mutate state directly; they create `GameAction` objects and push them onto the `ActionQueue`.
-2. **Actions** (`actions.ts`, 17 subclasses of `GameAction`) are the sole entry point for battle state changes. `DamageAction`, `GainBlockAction`, `DrawCardsAction`, `DiscardCardAction`, `MoveCardAction`, `ExhaustCardAction`, `RemoveCardAction`, `ApplyPowerAction`, `GainEnergyAction`, `HealAction`, `IndirectDamageAction`, `LoseHpAction`, `AddCardAction`, `KillAction`, `PlayCardAction`, `PendingChoiceAction`, `WaitForContinueAction`.
+2. **Actions** — 22 `GameAction` subclasses are the sole entry point for state changes. **Core combat**: `DamageAction`, `GainBlockAction`, `DrawCardsAction`, `DiscardCardAction`, `MoveCardAction`, `ExhaustCardAction`, `RemoveCardAction`, `ApplyPowerAction`, `GainEnergyAction`, `HealAction`, `IndirectDamageAction`, `LoseHpAction`, `ChangeMaxHpAction`, `AddCardAction`, `KillAction`, `PlayCardAction`, `PendingChoiceAction`, `WaitForContinueAction`. **Item actions** (`src/items/actions.ts`): `UseItemAction`, `EquipItemAction`, `UnequipItemAction`, `AddItemAction`, `RemoveItemAction`.
 3. **Events** (`events.ts`) use a 27-member discriminated union on `type` (card events, combat events, turn/battle lifecycle, power events, item events). `EventBus` supports type-specific `subscribe()` and `subscribeAll()` for global listeners.
 4. **Powers** (`power/base.ts`) intervene via numeric hooks (`modifyDamageDealt`, `modifyDamageTaken`, `modifyBlockGained`, `modifyCardCost`, `modifyDrawCount`), rule hooks (`canDraw`, `canPlayCard`, `shouldRetainBlock`, `modifyPlayCount`, `shouldExhaustCard`), lifecycle hooks (`onApply`, `onRemove`, `onStack`, `onTurnStart`, `onTurnEnd`), and event callbacks (`onEvent`).
 
@@ -54,13 +59,14 @@ When a card effect needs player input (e.g. choose cards to discard), the effect
 | `src/run/state.ts` | `RunState` — cross-battle persistence (deck, HP, gold, companions, inventory) |
 | `src/map/types.ts` | `GameMap`, `MapNode`, `MapNodeType` — chapter/node graph types |
 | `src/map/defaults.ts` | `createDefaultMap()` — builds the default chapter 1 map |
-| `src/battle/factory.ts` | `BattleFactory` — creates `{ctx, engine}` from `BattleConfig` |
+| `src/battle/factory.ts` | `BattleFactory` — two-phase lifecycle: `createRunContext()` (once) → `prepareBattle()`/`cleanupBattle()` (per battle) |
 | `src/data/cards/registry.ts` | `CardRegistry` — card definition lookup by id |
 | `src/data/enemies/registry.ts` | `EnemyRegistry` — enemy definition lookup |
 | `src/data/companions/registry.ts` | `CompanionRegistry` — companion definition lookup |
 | `src/data/enemy_groups/` | `EnemyPool` — weighted enemy group selection by level range |
 | `src/data/encounters/` | `EncounterRegistry` — event-stage-choice-outcome encounter definitions |
 | `src/data/items/` | `ItemRegistry` — item definition lookup (consumables, equipment, accessories) |
+| `src/data/powers/` | `PowerRegistry` — factory-based power creation; `definitions.ts` for built-in powers |
 | `src/character/companion.ts` | `Companion` — ally character alongside the player |
 
 #### Battle engine (core)
@@ -89,17 +95,35 @@ When a card effect needs player input (e.g. choose cards to discard), the effect
 | `src/character/base.ts` | `Character` abstract — HP, block, energy, card zones, Power/Item management |
 | `src/character/player.ts` | `Player` — turn start: refill energy, check block retention |
 | `src/character/enemy.ts` | `Enemy` + `IntentPattern` — cycling intent sequence system |
-| `src/power/base.ts` | `Power` abstract — 12 hooks, all identity/permissive defaults |
+| `src/power/base.ts` | `Power` abstract — 12 hooks; `BattleScopedPower` for card-granted powers auto-removed at battle end |
 | `src/power/hooks.ts` | Custom Power reference documentation (usage patterns) |
 | `src/items/instance.ts` | `ItemInstance`, `EquippableItemInstance` — runtime item objects |
 | `src/items/definitions.ts` | `ItemDefinition`, `EquippableItemDefinition`, `SlotType` — item templates |
+| `src/items/actions.ts` | `UseItemAction`, `EquipItemAction`, `UnequipItemAction`, `AddItemAction`, `RemoveItemAction` |
+| `src/items/equipment_power.ts` | `EquipmentPower` — Power subclass for equipment effects (persists across battles) |
 | `src/console/battle_console.ts` | Interactive CLI — chalk-based rendering, readline-sync input, prompt handler |
 | `src/console/battle_data.ts` | Concrete Power subclasses, card definitions, custom effects, `buildBattle()` |
 | `src/index.ts` | Entry point — calls `runInteractiveBattle()` |
 
+### Power hierarchy
+
+```
+Power (battleScoped = false)
+├── BattleScopedPower (battleScoped = true)  ← card-granted, auto-removed at battle end
+│   ├── StrengthPower, VulnerablePower, DexterityPower
+│   ├── CannotDrawPower, ThornsPower
+│   └── BarricadePower, FeelNoPainPower
+└── EquipmentPower (battleScoped = false)    ← equipment-granted, persists across battles
+    ├── IronSwordPower, LeatherArmorPower
+    ├── HeavyArmorPower, LuckyCharmPower
+    └── ThornRingPower
+```
+
+**`BattleScopedPower`** (`src/power/base.ts`) is the base class for card-granted buffs/debuffs. In `cleanupBattle()`, all powers with `battleScoped === true` are automatically removed from Player and Companions via `PowerRemoveReason.BATTLE_END`. Equipment powers extend `EquipmentPower` and persist as long as the equipment is equipped.
+
 ### Custom Power pattern
 
-Extend `Power`, set `powerId` and `name`, override relevant hooks. Examples in `src/console/battle_data.ts`: `StrengthPower`, `VulnerablePower`, `ThornsPower`, `BarricadePower`, `FeelNoPainPower`.
+Extend `BattleScopedPower` for battle-only powers, or `Power` directly for persistent powers. Set `powerId` and `name`, override relevant hooks. Examples in `src/data/powers/definitions.ts`: `StrengthPower`, `VulnerablePower`, `ThornsPower`, `BarricadePower`, `FeelNoPainPower`.
 
 ### Custom card effect pattern
 
@@ -116,34 +140,37 @@ src/ui/
 ├── index.ts                  # Entry: PixiApp.init() → GameDirector.start()
 ├── PixiApp.ts                # Application bootstrap, canvas mount, CSS scaling
 ├── BattleScene.ts            # Battle container tree, dirty-flag loop, interaction dispatch
-├── MapScene.ts               # Map exploration — node graph, click-to-move
+├── MapScene.ts               # Map exploration — node graph, party HUD, consumable panel
 ├── EncounterScene.ts         # Encounter/event screen — stage-choice-outcome flow
-├── EventBridge.ts            # EventBus subscription → dirty flags + VFX triggers
+├── EventBridge.ts            # EventBus subscription → dirty flags + VFX triggers (destroy on scene exit)
 ├── layout.ts                 # Shared layout constants
 └── components/
     ├── colors.ts             # Shared palette (type colors, UI chrome)
-    ├── PlayerStats.ts        # HP bar, block, energy orbs, power list
-    ├── EnemyStats.ts         # HP bar, block, intent text, power list
-    ├── CompanionStats.ts     # Companion HP bar, block, power list
-    ├── BattleLog.ts          # Scrollable log panel (hook into ctx.log)
-    ├── CardRenderer.ts       # Static card graphic factory (Graphics + Text)
-    ├── CardContainer.ts      # Interactive card wrapper (hover, click)
-    ├── HandArea.ts           # Hand layout (overlapping cards), energy check
-    ├── EndTurnButton.ts      # End turn button (bottom-right)
-    ├── TargetOverlay.ts      # Enemy highlight for attack target selection
-    ├── ChoiceModal.ts        # Full-screen card selection modal (PendingChoiceAction)
-    ├── PileButton.ts         # Small button showing pile name + count (draw/discard/exhaust)
-    ├── PileViewerModal.ts    # Full-screen modal to browse cards in a pile
-    ├── GameOverScreen.ts     # Victory/defeat overlay
-    ├── ContinueOverlay.ts    # "Click to continue" overlay (WaitForContinueAction)
-    ├── ScreenShake.ts        # Screen shake VFX on damage/kill
-    ├── FloatingNumber.ts     # Floating damage/block numbers
-    ├── InventoryButton.ts    # Toggle inventory panel button
-    ├── InventoryPanel.ts     # Inventory panel — item slots, use/drop
-    ├── EquipmentView.ts      # Equipment slots display (weapon, armor, accessories)
-    ├── MapNodeRenderer.ts    # Map node graphic factory (battle, encounter, etc.)
-    ├── MapNodeContainer.ts   # Interactive map node wrapper (hover, click)
-    └── MapEdgeRenderer.ts    # Map edge/connection line renderer
+    ├── battle/               # Battle-scene components
+    │   ├── PlayerStats.ts    # HP bar, block, energy orbs, power list
+    │   ├── EnemyStats.ts     # HP bar, block, intent text, power list
+    │   ├── CompanionStats.ts # Companion HP bar, block, power list
+    │   ├── BattleLog.ts      # Scrollable log panel (hook into ctx.log)
+    │   ├── CardRenderer.ts   # Static card graphic factory (Graphics + Text)
+    │   ├── CardContainer.ts  # Interactive card wrapper (hover, click)
+    │   ├── HandArea.ts       # Hand layout (overlapping cards), energy check
+    │   ├── EndTurnButton.ts  # End turn button (bottom-right)
+    │   ├── TargetOverlay.ts  # Enemy highlight for attack target selection
+    │   ├── ChoiceModal.ts    # Full-screen card selection modal (PendingChoiceAction)
+    │   ├── PileButton.ts     # Small button showing pile name + count
+    │   ├── PileViewerModal.ts# Full-screen modal to browse cards in a pile
+    │   ├── GameOverScreen.ts # Victory/defeat overlay
+    │   ├── ContinueOverlay.ts# "Click to continue" overlay (WaitForContinueAction)
+    │   ├── InventoryButton.ts# Toggle inventory panel button
+    │   ├── InventoryPanel.ts # Inventory panel — item slots, use/drop
+    │   └── EquipmentView.ts  # Equipment slots display (weapon, armor, accessories)
+    ├── map/                  # Map-scene components
+    │   ├── MapNodeRenderer.ts# Map node graphic factory
+    │   ├── MapNodeContainer.ts# Interactive map node wrapper
+    │   └── MapEdgeRenderer.ts# Map edge/connection line renderer
+    └── vfx/                  # Visual effects
+        ├── ScreenShake.ts    # Screen shake VFX on damage/kill
+        └── FloatingNumber.ts # Floating damage/block numbers
 ```
 
 ### UI update mechanism: event-driven + dirty flags

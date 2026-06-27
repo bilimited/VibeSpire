@@ -10,11 +10,18 @@ import type { BattleScene } from './BattleScene';
 export class EventBridge {
   private ctx: GameContext;
   private scene: BattleScene;
+  private handler: (event: AnyGameEvent) => void;
 
   constructor(ctx: GameContext, scene: BattleScene) {
     this.ctx = ctx;
     this.scene = scene;
-    ctx.event_bus.subscribeAll((event: AnyGameEvent) => this.onEvent(event));
+    this.handler = (event: AnyGameEvent) => this.onEvent(event);
+    ctx.event_bus.subscribeAll(this.handler);
+  }
+
+  /** Unsubscribe from the EventBus. Call before discarding the EventBridge. */
+  destroy(): void {
+    this.ctx.event_bus.unsubscribeAll(this.handler);
   }
 
   private onEvent(event: AnyGameEvent): void {

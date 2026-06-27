@@ -18,6 +18,8 @@ export interface PartyInfoEntry {
   name: string;
   currentHp: number;
   maxHp: number;
+  /** Buffs/debuffs currently on this character (name + amount). */
+  powers: Array<{ name: string; amount: number }>;
 }
 
 export interface PartyInfo {
@@ -34,6 +36,8 @@ export interface MapInventoryCallbacks {
   onEquipItem: (itemUid: string) => void;
   /** Unequip an item from a slot back to the inventory bag. */
   onUnequipItem: (slot: SlotType) => void;
+  /** Use a consumable item from the inventory bag. */
+  onUseItem: (itemUid: string) => void;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -131,9 +135,12 @@ export class MapScene {
     this.updateInventoryBadge();
   }
 
-  /** Update inventory badge — no-op (inventory UI is battle-only). */
+  /** Update inventory badge — trigger re-render of consumable panel. */
   updateInventoryBadge(): void {
-    // Inventory panel shown in battle only; map has no inventory UI.
+    // Consumers may have changed; rebuild HUD to show updated items.
+    if (this.serializedInventory && this.itemRegistry) {
+      this.refresh();
+    }
   }
 
   /** Full rebuild: edges → nodes → HUD. Call after any state change. */
@@ -210,6 +217,10 @@ export class MapScene {
       this.renderPartyStatus();
     }
 
+    // ── Consumable inventory ──
+    if (this.serializedInventory && this.itemRegistry && this.mapInventoryCallbacks) {
+      this.renderConsumablePanel();
+    }
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -261,13 +272,111 @@ export class MapScene {
         this.hudLayer.addChild(barFill);
       }
 
+      // Powers (buffs/debuffs)
+      if (entry.powers.length > 0) {
+        const powerY = barY + hpBar.h + 4;
+        const powerNames = entry.powers
+          .map((p) => (p.amount > 1 ? `${p.name} x${p.amount}` : p.name))
+          .join('  ');
+        const powerStyle = new TextStyle({ ...TYPO.small, fill: COLORS.powerText, fontSize: 10 });
+        const powerText = new Text({ text: powerNames, style: powerStyle });
+        powerText.x = x;
+        powerText.y = powerY;
+        this.hudLayer.addChild(powerText);
+      }
+
       // Separator line (between player and first companion)
       if (i === 0 && entries.length > 1) {
-        const sepY = ey + 34;
+        const sepY = ey + entryGap - 4;
         const sep = new Graphics();
         sep.rect(x, sepY, w, 1).fill({ color: COLORS.panelBorder, alpha: 1 });
         this.hudLayer.addChild(sep);
       }
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // Consumable panel rendering
+  // ═══════════════════════════════════════════════════════════
+
+  private renderConsumablePanel(): void {
+    const inv = this.serializedInventory!;
+    const registry = this.itemRegistry!;
+    const callbacks = this.mapInventoryCallbacks!;
+
+    // Collect consumable items from bag
+    const consumables: Array<{ uid: string; name: string; itemId: string }> = [];
+    for (const slot of inv.items) {
+      if (!slot) continue;
+      const def = registry.get(slot.itemId);
+      if (def && def.isConsumable) {
+        consumables.push({ uid: slot.uid, name: def.name, itemId: slot.itemId });
+      }
+    }
+
+    if (consumables.length === 0) return;
+
+    const { x, w } = PARTY_PANEL;
+    const startY = PARTY_PANEL.y + 2 * PARTY_PANEL.entryGap + 16; // Below party panel
+    const rowH = 22;
+
+    // Section title
+    const titleStyle = new TextStyle({ ...TYPO.subtitle, fill: COLORS.textDim });
+    const title = new Text({ text: '消耗品', style: titleStyle });
+    title.x = x;
+    title.y = startY;
+    this.hudLayer.addChild(title);
+
+    for (let i = 0; i < consumables.length; i++) {
+      const item = consumables[i]!;
+      const rowY = startY + 18 + i * rowH;
+
+      // Item name
+      const nameStyle = new TextStyle({ ...TYPO.small, fill: COLORS.textDim, fontSize: 11 });
+      const nameText = new Text({ text: item.name, style: nameStyle });
+      nameText.x = x + 6;
+      nameText.y = rowY;
+      this.hudLayer.addChild(nameText);
+
+      // "使用" button
+      const btnW = 36;
+      const btnH = 16;
+      const btnX = x + w - btnW;
+      const btnY = rowY;
+
+      const btnBg = new Graphics();
+      btnBg.rect(0, 0, btnW, btnH).fill({ color: COLORS.hpBarFill, alpha: 0.7 });
+      btnBg.rect(0, 0, btnW, btnH).stroke({ color: COLORS.textDim, width: 1, alpha: 0.5 });
+      btnBg.x = btnX;
+      btnBg.y = btnY;
+      btnBg.eventMode = 'static';
+      btnBg.cursor = 'pointer';
+
+      const btnText = new Text({
+        text: '使用',
+        style: new TextStyle({ ...TYPO.small, fill: COLORS.textPrimary, fontSize: 10 }),
+      });
+      btnText.anchor.set(0.5, 0);
+      btnText.x = btnX + btnW / 2;
+      btnText.y = btnY + 1;
+
+      // Capture uid for closure
+      const uid = item.uid;
+      btnBg.on('pointertap', () => {
+        if (callbacks.onUseItem) {
+          callbacks.onUseItem(uid);
+        }
+      });
+      btnText.eventMode = 'static';
+      btnText.cursor = 'pointer';
+      btnText.on('pointertap', () => {
+        if (callbacks.onUseItem) {
+          callbacks.onUseItem(uid);
+        }
+      });
+
+      this.hudLayer.addChild(btnBg);
+      this.hudLayer.addChild(btnText);
     }
   }
 }

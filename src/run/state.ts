@@ -1,5 +1,8 @@
 import type { CardDefinition } from '../card/definition';
 import type { CardRegistry } from '../data/cards/registry';
+import type { GameContext } from '../core/context';
+import type { ItemInstance } from '../items/instance';
+import type { InventorySlots } from '../items/inventory_slots';
 
 // ═══════════════════════════════════════════════════════════════
 // SerializedItem — 物品的跨战斗序列化形式
@@ -233,6 +236,30 @@ export class RunState {
     return cloned;
   }
 
+  /**
+   * Sync state from the persistent GameContext into RunState.
+   * Called after each battle and encounter to keep RunState in sync
+   * for map UI display and future save/load.
+   */
+  syncFromContext(ctx: GameContext): void {
+    // Player HP
+    this.playerState = {
+      currentHp: ctx.player.hp,
+      maxHp: ctx.player.maxHp,
+    };
+
+    // Companion HP
+    for (const comp of ctx.companions) {
+      this.companionStates.set(comp.id, {
+        currentHp: comp.hp,
+        maxHp: comp.maxHp,
+      });
+    }
+
+    // Inventory (serialize from Player's runtime inventory)
+    this.inventory = serializeInventoryFromPlayer(ctx.player.inventory);
+  }
+
   // ── 物品栏操作（地图层面，仅用于遭遇奖励等） ──
 
   /** 在地图上添加物品到物品栏（找空闲槽位） */
@@ -274,6 +301,37 @@ export class RunState {
   isMapInventoryFull(): boolean {
     return this.inventory.items.every((s) => s !== null);
   }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// Helpers
+// ═══════════════════════════════════════════════════════════════
+
+function itemToSerialized(item: ItemInstance | null): SerializedItem | null {
+  if (!item) return null;
+  return {
+    itemId: item.definition.itemId,
+    uid: item.uid,
+    stackCount: item.stackCount,
+  };
+}
+
+/** Serialize a Player's runtime InventorySlots to SerializedInventory. */
+function serializeInventoryFromPlayer(inv: InventorySlots): SerializedInventory {
+  return {
+    weapon: itemToSerialized(inv.weapon),
+    equipment: itemToSerialized(inv.equipment),
+    accessories: [
+      itemToSerialized(inv.accessories[0]),
+      itemToSerialized(inv.accessories[1]),
+    ],
+    items: [
+      itemToSerialized(inv.items[0]),
+      itemToSerialized(inv.items[1]),
+      itemToSerialized(inv.items[2]),
+      itemToSerialized(inv.items[3]),
+    ],
+  };
 }
 
 // ═══════════════════════════════════════════════════════════════

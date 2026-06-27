@@ -22,4 +22,4 @@ export {
 export type { InventorySlots } from './inventory_slots';
 export { ItemRegistry } from './registry';
 export { EquipmentPower } from './equipment_power';
-export { UseItemAction } from './actions';
+export { UseItemAction, EquipItemAction, UnequipItemAction, AddItemAction, RemoveItemAction } from './actions';

@@ -1,4 +1,4 @@
-import { Power, PowerDuration } from '../../power/base';
+import { Power, PowerDuration, BattleScopedPower } from '../../power/base';
 import type { GameContext } from '../../core/context';
 import type { AnyGameEvent } from '../../events';
 import { LoseHpAction, GainBlockAction } from '../../actions';
@@ -9,7 +9,7 @@ import { LoseHpAction, GainBlockAction } from '../../actions';
  * 这些 Power 与特定角色无关，可被任意卡牌效果施加。
  */
 
-export class StrengthPower extends Power {
+export class StrengthPower extends BattleScopedPower {
   powerId = 'strength';
   name = '力量';
 
@@ -18,7 +18,7 @@ export class StrengthPower extends Power {
   }
 }
 
-export class VulnerablePower extends Power {
+export class VulnerablePower extends BattleScopedPower {
   powerId = 'vulnerable';
   name = '易伤';
 
@@ -27,7 +27,7 @@ export class VulnerablePower extends Power {
   }
 }
 
-export class DexterityPower extends Power {
+export class DexterityPower extends BattleScopedPower {
   powerId = 'dexterity';
   name = '敏捷';
 
@@ -36,7 +36,7 @@ export class DexterityPower extends Power {
   }
 }
 
-export class CannotDrawPower extends Power {
+export class CannotDrawPower extends BattleScopedPower {
   powerId = 'cannot_draw';
   name = '不可抽牌';
 
@@ -45,7 +45,7 @@ export class CannotDrawPower extends Power {
   }
 }
 
-export class ThornsPower extends Power {
+export class ThornsPower extends BattleScopedPower {
   powerId = 'thorns';
   name = '荆棘';
 
@@ -58,7 +58,7 @@ export class ThornsPower extends Power {
   }
 }
 
-export class BarricadePower extends Power {
+export class BarricadePower extends BattleScopedPower {
   powerId = 'barricade';
   name = '壁垒';
 
@@ -67,7 +67,7 @@ export class BarricadePower extends Power {
   }
 }
 
-export class FeelNoPainPower extends Power {
+export class FeelNoPainPower extends BattleScopedPower {
   powerId = 'feel_no_pain';
   name = '无惧疼痛';
 

@@ -463,6 +463,46 @@ export class LoseHpAction extends GameAction {
   }
 }
 
+// ── Max HP ──────────────────────────────────────────────
+
+export class ChangeMaxHpAction extends GameAction {
+  constructor(
+    public target: Character,
+    /** Positive = increase max HP, negative = decrease. */
+    public amount: number,
+  ) {
+    super();
+  }
+
+  execute(ctx: GameContext): void {
+    const oldMax = this.target.maxHp;
+    this.target.maxHp = Math.max(1, this.target.maxHp + this.amount);
+
+    if (this.amount > 0) {
+      // Increase: also raise current HP by the same amount
+      this.target.hp += this.amount;
+    } else if (this.target.hp > this.target.maxHp) {
+      // Decrease: clamp current HP to new max
+      this.target.hp = this.target.maxHp;
+    }
+
+    if (this.target.hp < 0) this.target.hp = 0;
+
+    ctx.log.entry(
+      [
+        text('  📏 '),
+        name(this.target.name),
+        text(' 最大生命 '),
+        text(this.amount > 0 ? '+' : ''),
+        dmg(this.amount),
+        text(` (${oldMax} → ${this.target.maxHp})`),
+      ],
+      LogCategory.HEAL,
+      LogImportance.HIGH,
+    );
+  }
+}
+
 // ── Add Card ────────────────────────────────────────────
 
 export class AddCardAction extends GameAction {

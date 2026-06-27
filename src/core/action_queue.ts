@@ -47,6 +47,13 @@ export class ActionQueue {
     this.pendingCallback = null;
   }
 
+  /** Clear all queued actions and cancel any pending choice. */
+  clear(): void {
+    this.queue.length = 0;
+    this.pendingPrompt = null;
+    this.pendingCallback = null;
+  }
+
   /**
    * Execute all queued actions in order.
    * When a PendingChoiceAction is encountered, execution pauses

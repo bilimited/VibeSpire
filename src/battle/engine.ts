@@ -39,25 +39,33 @@ export interface BattleResult {
 export class BattleEngine {
   private ctx: GameContext;
   private promptHandler: PromptHandler | null = null;
+  private logHandlers: Array<{ type: string; handler: (event: any) => void }> = [];
 
   constructor(ctx: GameContext) {
     this.ctx = ctx;
+    this.subscribeLogHandlers();
+  }
 
-    // Log turn start/end messages
-    this.ctx.event_bus.subscribe('turn_started', (e: TurnStartedEvent) => {
-      ctx.log.entry(
+  /** Subscribe turn start/end log handlers (called once, persist across battles). */
+  private subscribeLogHandlers(): void {
+    const onTurnStart = (e: TurnStartedEvent) => {
+      this.ctx.log.entry(
         [system('—— 第 '), num(e.turnNumber), system(' 回合 · '), name(e.character.name), system('的回合开始 ——')],
         LogCategory.TURN,
         LogImportance.LOW,
       );
-    });
-    this.ctx.event_bus.subscribe('turn_ended', (e: TurnEndedEvent) => {
-      ctx.log.entry(
+    };
+    const onTurnEnd = (e: TurnEndedEvent) => {
+      this.ctx.log.entry(
         [system('—— 第 '), num(e.turnNumber), system(' 回合 · '), name(e.character.name), system('的回合结束 ——')],
         LogCategory.TURN,
         LogImportance.LOW,
       );
-    });
+    };
+    this.ctx.event_bus.subscribe('turn_started', onTurnStart);
+    this.ctx.event_bus.subscribe('turn_ended', onTurnEnd);
+    this.logHandlers.push({ type: 'turn_started', handler: onTurnStart });
+    this.logHandlers.push({ type: 'turn_ended', handler: onTurnEnd });
   }
 
   /** Inject the UI layer's prompt handler. */
@@ -65,8 +73,11 @@ export class BattleEngine {
     this.promptHandler = handler;
   }
 
-  /** Start the battle: shuffle deck, draw opening hand. */
-  start(): void {
+  /** Start a new battle: clear log, shuffle deck, draw opening hand. */
+  startBattle(): void {
+    // Clear battle log from previous battle
+    this.ctx.log.clear();
+
     this.ctx.battle_state.phase = BattlePhase.PLAYER_TURN;
     this.ctx.battle_state.turnNumber = 1;
 
@@ -77,6 +88,7 @@ export class BattleEngine {
       character: this.ctx.player,
     });
 
+    // Shuffle draw pile (cards were collected by Player.prepareForBattle())
     this.ctx.player.drawPile = this.ctx.random.shuffle(this.ctx.player.drawPile);
 
     // Innate: move innate cards to the top of the draw pile so they are
@@ -87,6 +99,14 @@ export class BattleEngine {
 
     this.ctx.action_queue.push(new DrawCardsAction(this.ctx.player, 5));
     this.ctx.action_queue.runAll(this.ctx);
+  }
+
+  /** End the current battle. Reset block/energy, keep Powers and cards. */
+  endBattle(_outcome: 'victory' | 'defeat'): void {
+    // Block and energy are reset in Character.cleanupAfterBattle() / Player.prepareForBattle()
+    // which are called by BattleFactory.cleanupBattle() / prepareBattle().
+    // This method is a hook for any engine-level cleanup needed between battles.
+    // Currently the engine-level log subscriptions persist — no teardown needed.
   }
 
   /** Player plays a card. Handles pending choices (e.g. "discard 2 cards"). */

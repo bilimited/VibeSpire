@@ -8,20 +8,20 @@ import { text, name, powerName as pname } from '../core/log_helpers';
 
 export abstract class Character {
   /** Stable identifier (e.g. companionId, enemyId). Empty string if not set. */
-  id: string;
-  name: string;
-  hp: number;
-  maxHp: number;
-  block: number = 0;
-  energy: number = 0;
-  maxEnergy: number = 3;
-  powers: Power[] = [];
-  drawPile: CardInstance[] = [];
-  hand: CardInstance[] = [];
+  id:          string;
+  name:        string;
+  hp:          number;
+  maxHp:       number;
+  block:       number = 0;
+  energy:      number = 0;
+  maxEnergy:   number = 3;
+  powers:      Power[] = [];
+  drawPile:    CardInstance[] = [];
+  hand:        CardInstance[] = [];
   discardPile: CardInstance[] = [];
   exhaustPile: CardInstance[] = [];
   removedPile: CardInstance[] = [];
-  limbo: CardInstance[] = [];
+  limbo:       CardInstance[] = [];
 
   constructor(name: string, hp: number, maxHp: number, id: string = '') {
     this.id = id;
@@ -120,5 +120,15 @@ export abstract class Character {
     for (const p of [...this.powers]) {
       p.onTurnEnd(ctx);
     }
+  }
+
+  /** Prepare for a new battle: reset block. Subclasses may override. */
+  prepareForBattle(): void {
+    this.block = 0;
+  }
+
+  /** Clean up after a battle ends. Does NOT remove Powers — they persist. */
+  cleanupAfterBattle(): void {
+    this.block = 0;
   }
 }

@@ -15,6 +15,7 @@ export enum PowerRemoveReason {
   CLEANSED = 'CLEANSED',
   MANUAL = 'MANUAL',
   DEATH = 'DEATH',
+  BATTLE_END = 'BATTLE_END',
 }
 
 export abstract class Power {
@@ -26,6 +27,13 @@ export abstract class Power {
   turnsRemaining: number;
   owner: Character | null = null;
   eventHandler: ((event: AnyGameEvent) => void) | null = null;
+
+  /**
+   * If true, this Power is automatically removed at the end of each battle.
+   * Card-granted buffs/debuffs should set this to true; equipment/relic
+   * powers should leave it false.
+   */
+  battleScoped: boolean = false;
 
   constructor(
     amount: number = 1,
@@ -103,4 +111,15 @@ export abstract class Power {
   shouldExhaustCard(_ctx: GameContext, _card: CardInstance): boolean {
     return false;
   }
+}
+
+/**
+ * Base class for Powers that should be automatically removed at battle end.
+ *
+ * Card-granted buffs/debuffs (Barricade, Strength, Thorns, etc.) extend this
+ * so they don't persist across battles. Equipment powers and other permanent
+ * effects extend Power directly.
+ */
+export abstract class BattleScopedPower extends Power {
+  battleScoped = true;
 }

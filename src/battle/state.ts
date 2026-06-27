@@ -15,4 +15,11 @@ export class BattleState {
   get isPlayerTurn(): boolean {
     return this.phase === BattlePhase.PLAYER_TURN;
   }
+
+  /** Reset for a new battle while keeping the same instance. */
+  reset(): void {
+    this.phase = BattlePhase.NOT_STARTED;
+    this.turnNumber = 0;
+    this.isBattleOver = false;
+  }
 }

@@ -1,6 +1,5 @@
 import { Player } from '../character/player';
 import { BattleState } from './state';
-import { BattleEngine } from './engine';
 import { ActionQueue } from '../core/action_queue';
 import { EventBus } from '../core/event_bus';
 import { Random } from '../core/random';
@@ -8,6 +7,7 @@ import { createGameLogger } from '../core/logger';
 import { AddCardAction, ApplyPowerAction } from '../actions';
 import { CardZone } from '../card/enums';
 import { CardInstance } from '../card/instance';
+import { PowerRemoveReason } from '../power/base';
 import type { CardDefinition } from '../card/definition';
 import type { EnemyRegistry } from '../data/enemies/registry';
 import type { CompanionRegistry } from '../data/companions/registry';
@@ -16,45 +16,40 @@ import type { GameContext } from '../core/context';
 import type { UnitState, SerializedInventory } from '../run/state';
 import { ItemInstance, EquippableItemInstance } from '../items/instance';
 import type { ItemRegistry } from '../items/registry';
-import { createEmptyInventory, setSlotItem, findFreeItemSlot, getEquippedItems } from '../items/inventory_slots';
+import { setSlotItem, getEquippedItems } from '../items/inventory_slots';
 
 /**
- * 单场战斗的配置——纯数据，不含注册中心依赖。
+ * Configuration for creating a new run's persistent GameContext.
+ * Used once at the start of a run.
  */
-export interface BattleConfig {
-  /** 玩家名称 */
+export interface RunInitConfig {
   playerName: string;
-  /** 玩家当前生命值 */
   playerHp: number;
-  /** 玩家最大生命值 */
   playerMaxHp: number;
-  /** 卡组（CardDefinition 列表，每张即为牌组中一张卡） */
   deck: readonly CardDefinition[];
-  /** 敌人 ID 列表（从 EnemyRegistry 查找） */
-  enemyIds: readonly string[];
-  /** 随从 ID 列表（从 CompanionRegistry 查找，可选） */
   companionIds?: readonly string[];
-  /** 随从初始 HP 覆盖（companionId → UnitState），用于跨战斗持久化 */
   companionInitialStates?: ReadonlyMap<string, UnitState>;
-  /** 随机种子，默认 42 */
-  seed?: number;
-  /** 物品栏持久状态（从 RunState 传入） */
   inventory?: SerializedInventory;
+  seed?: number;
 }
 
 /**
- * 战斗初始化结果。
+ * Configuration for spawning enemies into an existing GameContext.
+ * Used each time the player enters a battle node.
  */
-export interface BattleInitResult {
-  ctx: GameContext;
-  engine: BattleEngine;
+export interface BattleEncounterConfig {
+  enemyIds: readonly string[];
+  seed?: number;
 }
 
 /**
- * 战斗工厂——根据 BattleConfig 创建一场战斗。
+ * BattleFactory — creates and manages the lifecycle of GameContext.
  *
- * 将玩家 / 敌人 / 随从的组装逻辑完全独立于具体数据，使得
- * buildBattle() 只需提供一个配置对象即可。
+ * Two-phase lifecycle:
+ * 1. createRunContext() — called once at run start to create Player,
+ *    Companions, and the persistent GameContext.
+ * 2. prepareBattle() / cleanupBattle() — called per battle to spawn
+ *    and remove enemies while keeping Player/Companion state intact.
  */
 export class BattleFactory {
   private enemyRegistry: EnemyRegistry;
@@ -74,23 +69,16 @@ export class BattleFactory {
     this.cardRegistry = cardRegistry ?? null;
   }
 
-  /** 根据配置创建一场新的战斗 */
-  create(config: BattleConfig): BattleInitResult {
-    const { playerName, playerHp, playerMaxHp, deck, enemyIds, companionIds, companionInitialStates, seed } = config;
+  // ── Run-level: create persistent GameContext ─────────────
 
-    // ── 玩家 ──
+  /** Create the persistent GameContext for a new run. Call once. */
+  createRunContext(config: RunInitConfig): GameContext {
+    const { playerName, playerHp, playerMaxHp, deck, companionIds, companionInitialStates, seed } = config;
+
+    // ── Player ──
     const player = new Player(playerName, playerHp, playerMaxHp, 'player');
-    player.hand = [];
-    player.discardPile = [];
 
-    // ── 敌人 ──
-    const enemies = enemyIds.map(id => {
-      const enemy = this.enemyRegistry.create(id);
-      if (!enemy) throw new Error(`Enemy '${id}' not found in registry`);
-      return enemy;
-    });
-
-    // ── 随从 ──
+    // ── Companions ──
     const companions = (companionIds ?? []).map(id => {
       const companion = this.companionRegistry.create(id);
       if (!companion) throw new Error(`Companion '${id}' not found in registry`);
@@ -108,12 +96,12 @@ export class BattleFactory {
       }
     }
 
-    // ── 组装 ──
+    // ── Assemble GameContext ──
     const battleState = new BattleState();
     const ctx: GameContext = {
       player,
       companions,
-      enemies,
+      enemies: [],
       action_queue: new ActionQueue(),
       event_bus: new EventBus(),
       random: new Random(seed ?? 42),
@@ -121,18 +109,18 @@ export class BattleFactory {
       log: createGameLogger(() => battleState.turnNumber),
     };
 
-    // ── 物品栏反序列化 ──
+    // ── Deserialize inventory → equip items, apply powers ──
     if (config.inventory && this.itemRegistry) {
       this.deserializeInventory(player, config.inventory, ctx);
     }
 
-    // ── 牌组洗入抽牌堆 ──
+    // ── Deck: instantiate cards into draw pile ──
     for (const def of deck) {
       const card = new CardInstance(def);
       new AddCardAction(card, player, CardZone.DRAW_PILE).execute(ctx);
     }
 
-    // ── 装备绑定卡牌（战斗开始时洗入抽牌堆） ──
+    // ── Equipment-bound cards ──
     if (this.cardRegistry) {
       const equipped = getEquippedItems(player.inventory);
       for (const item of equipped) {
@@ -146,11 +134,83 @@ export class BattleFactory {
       }
     }
 
-    const engine = new BattleEngine(ctx);
-    return { ctx, engine };
+    return ctx;
   }
 
-  /** 从序列化数据还原物品栏，并为已装备物品施加 Power */
+  // ── Battle-level: spawn enemies ─────────────────────────
+
+  /** Spawn enemies into the persistent GameContext for a new battle. */
+  prepareBattle(ctx: GameContext, config: BattleEncounterConfig): void {
+    const { enemyIds, seed } = config;
+
+    // ── Create enemies ──
+    const enemies = enemyIds.map(id => {
+      const enemy = this.enemyRegistry.create(id);
+      if (!enemy) throw new Error(`Enemy '${id}' not found in registry`);
+      return enemy;
+    });
+    ctx.enemies = enemies;
+
+    // ── Reset battle state ──
+    ctx.battle_state.reset();
+
+    // ── Update random seed if provided ──
+    if (seed !== undefined) {
+      ctx.random = new Random(seed);
+    }
+
+    // ── Prepare player (collect cards, reset block/energy) ──
+    ctx.player.prepareForBattle();
+
+    // ── Prepare companions ──
+    for (const comp of ctx.companions) {
+      comp.prepareForBattle();
+    }
+  }
+
+  // ── Battle-level: cleanup enemies ───────────────────────
+
+  /** Remove all enemies and clean up after a battle ends. */
+  cleanupBattle(ctx: GameContext): void {
+    // ── Remove enemy Powers (unsubscribes from EventBus) ──
+    for (const enemy of ctx.enemies) {
+      for (const power of [...enemy.powers]) {
+        enemy.removePower(power, ctx, PowerRemoveReason.DEATH);
+      }
+    }
+
+    // ── Clear enemies ──
+    ctx.enemies = [];
+
+    // ── Clear ActionQueue ──
+    ctx.action_queue.clear();
+
+    // ── Remove battle-scoped Powers from Player and Companions ──
+    // Card-granted buffs/debuffs (Barricade, Strength, Thorns, etc.)
+    // should not persist across battles. Equipment/relic powers stay.
+    for (const power of [...ctx.player.powers]) {
+      if (power.battleScoped) {
+        ctx.player.removePower(power, ctx, PowerRemoveReason.BATTLE_END);
+      }
+    }
+    for (const comp of ctx.companions) {
+      for (const power of [...comp.powers]) {
+        if (power.battleScoped) {
+          comp.removePower(power, ctx, PowerRemoveReason.BATTLE_END);
+        }
+      }
+    }
+
+    // ── Clean up characters (reset block; keep persistent Powers) ──
+    ctx.player.cleanupAfterBattle();
+    for (const comp of ctx.companions) {
+      comp.cleanupAfterBattle();
+    }
+  }
+
+  // ── Private helpers ─────────────────────────────────────
+
+  /** Deserialize inventory, equip items, and apply their Powers. */
   private deserializeInventory(
     player: Player,
     serialized: SerializedInventory,
@@ -158,7 +218,7 @@ export class BattleFactory {
   ): void {
     if (!this.itemRegistry) return;
 
-    // 还原武器
+    // Weapon
     if (serialized.weapon) {
       const inst = this.itemRegistry.createInstance(serialized.weapon.itemId, serialized.weapon.uid);
       if (inst instanceof EquippableItemInstance) {
@@ -171,7 +231,7 @@ export class BattleFactory {
       }
     }
 
-    // 还原装备
+    // Equipment
     if (serialized.equipment) {
       const inst = this.itemRegistry.createInstance(serialized.equipment.itemId, serialized.equipment.uid);
       if (inst instanceof EquippableItemInstance) {
@@ -184,7 +244,7 @@ export class BattleFactory {
       }
     }
 
-    // 还原饰品
+    // Accessories
     for (let i = 0; i < 2; i++) {
       const ser = serialized.accessories[i];
       if (ser) {
@@ -200,7 +260,7 @@ export class BattleFactory {
       }
     }
 
-    // 还原物品栏
+    // Bag items
     for (let i = 0; i < 4; i++) {
       const ser = serialized.items[i];
       if (ser) {

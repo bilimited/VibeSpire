@@ -17,6 +17,7 @@ export {
   BarricadePower,
   FeelNoPainPower,
 } from './definitions';
+export { BattleScopedPower } from '../../power/base';
 
 import { PowerRegistry } from './registry';
 import { PowerDuration } from '../../power/base';

@@ -9,6 +9,7 @@ export enum LogCategory {
   HEAL = 'heal',           // HP recovery
   LOSE_HP = 'lose_hp',     // HP loss (non-combat, e.g. sacrifice)
   TURN = 'turn',           // Turn start / end
+  ITEM = 'item',           // Item use, equip, unequip, acquire, remove
   SYSTEM = 'system',       // Uncategorized / other
 }
 
