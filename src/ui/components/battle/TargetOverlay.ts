@@ -1,7 +1,7 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { ENEMY_PANEL, TYPO } from '../layout';
-import type { Character } from '../../character/base';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { ENEMY_PANEL, TYPO } from '../../layout';
+import type { Character } from '../../../character/base';
 
 const HIGHLIGHT_COLOR = 0xffaa00;
 const HIGHLIGHT_PAD = 4;

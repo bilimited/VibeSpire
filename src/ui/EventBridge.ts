@@ -147,7 +147,6 @@ export class EventBridge {
 
       case 'item_equipped':
       case 'item_unequipped':
-      case 'item_durability_changed':
         this.scene.markDirty('player_stats');
         this.scene.markDirty('inventory');
         this.scene.markDirty('log');

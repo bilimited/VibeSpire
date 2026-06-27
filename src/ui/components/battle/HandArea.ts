@@ -1,8 +1,8 @@
-import { Container, Text, TextStyle } from 'pixi.js';
-import type { CardInstance } from '../../card/instance';
+﻿import { Container, Text, TextStyle } from 'pixi.js';
+import type { CardInstance } from '../../../card/instance';
 import { CardContainer } from './CardContainer';
-import { COLORS } from './colors';
-import { CARD, REGIONS, DESIGN_W, TYPO } from '../layout';
+import { COLORS } from '../colors';
+import { CARD, REGIONS, DESIGN_W, TYPO } from '../../layout';
 
 /** Renders the player's hand as overlapping cards. */
 export class HandArea extends Container {

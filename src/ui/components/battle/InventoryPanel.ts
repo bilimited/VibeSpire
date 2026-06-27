@@ -1,21 +1,12 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { INV_PANEL, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX, centerY } from '../layout';
-import type { InventorySlots } from '../../items/inventory_slots';
-import type { ItemInstance, EquippableItemInstance } from '../../items/instance';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { INV_PANEL, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX, centerY } from '../../layout';
+import type { InventorySlots } from '../../../items/inventory_slots';
+import type { ItemInstance, EquippableItemInstance } from '../../../items/instance';
 
-const DURA_GREEN = 0x44cc44;
-const DURA_YELLOW = 0xffcc00;
-const DURA_RED = 0xcc3333;
-
-export type PanelMode = 'battle' | 'map';
-
-/** Callbacks for inventory actions.
- *  onEquipItem / onUnequipItem are only required in map mode. */
+/** Callbacks for inventory actions — battle-only, consumable use. */
 export interface InventoryPanelCallbacks {
   onUseItem: (itemUid: string) => void;
-  onEquipItem?: (itemUid: string) => void;
-  onUnequipItem?: (slot: string) => void;
   onClose: () => void;
 }
 
@@ -24,9 +15,7 @@ type TabType = 'items' | 'equipment';
 /**
  * Full-screen inventory modal showing item slots and equipment.
  *
- * Supports two modes:
- * - 'battle': consumable use only, equipment is read-only
- * - 'map': full equip / unequip + consumable use
+ * Battle-only: consumables get a "使用" button; equipment tab is read-only.
  */
 export class InventoryPanel extends Container {
   private overlay: Graphics;
@@ -39,7 +28,6 @@ export class InventoryPanel extends Container {
   private equipTabBtn: Container;
 
   private _visible = false;
-  private mode: PanelMode = 'battle';
   private callbacks: InventoryPanelCallbacks | null = null;
   private inventory: InventorySlots | null = null;
   private activeTab: TabType = 'items';
@@ -82,18 +70,16 @@ export class InventoryPanel extends Container {
     this.addChild(closeBtn);
   }
 
-  // ═══════════════════════════════════════════════════════
+  // ══════════════════════════════════════════════════════
   // Public API
-  // ═══════════════════════════════════════════════════════
-
+  // ══════════════════════════════════════════════════════
   get isOpen(): boolean {
     return this._visible;
   }
 
-  show(inventory: InventorySlots, callbacks: InventoryPanelCallbacks, mode: PanelMode = 'battle'): void {
+  show(inventory: InventorySlots, callbacks: InventoryPanelCallbacks): void {
     this.inventory = inventory;
     this.callbacks = callbacks;
-    this.mode = mode;
     this._visible = true;
     this.visible = true;
     this.renderPanel();
@@ -114,10 +100,9 @@ export class InventoryPanel extends Container {
     }
   }
 
-  // ═══════════════════════════════════════════════════════
+  // ══════════════════════════════════════════════════════
   // Rendering
-  // ═══════════════════════════════════════════════════════
-
+  // ══════════════════════════════════════════════════════
   private renderPanel(): void {
     if (!this.inventory) return;
 
@@ -134,9 +119,8 @@ export class InventoryPanel extends Container {
     this.panel.roundRect(px, py, INV_PANEL.w, INV_PANEL.h, 10)
       .stroke({ color: COLORS.panelBorder, width: 2 });
 
-    // Title — reflect current mode
-    const titleLabel = this.mode === 'map' ? '物品栏（地图）' : '物品栏';
-    this.titleText.text = titleLabel;
+    // Title
+    this.titleText.text = '物品栏';
     this.titleText.x = px + INV_PANEL.w / 2;
     this.titleText.y = py + 14;
 
@@ -180,7 +164,7 @@ export class InventoryPanel extends Container {
     let y = 0;
 
     // Weapon
-    this.renderEquipSlot('⚔ 武器', inv.weapon, 'weapon', y);
+    this.renderEquipSlot('主武器', inv.weapon, 'weapon', y);
     y += INV_SLOT_H;
 
     // Equipment
@@ -208,7 +192,10 @@ export class InventoryPanel extends Container {
     if (item) {
       // Item name
       const nameStyle = new TextStyle({ ...TYPO.statText, fill: COLORS.textPrimary });
-      const nameText = new Text({ text: item.definition.name, style: nameStyle });
+      const nameLabel = item.stackCount > 1
+        ? `${item.definition.name} ×${item.stackCount}`
+        : item.definition.name;
+      const nameText = new Text({ text: nameLabel, style: nameStyle });
       nameText.x = 10;
       nameText.y = 8;
       container.addChild(nameText);
@@ -220,36 +207,7 @@ export class InventoryPanel extends Container {
       descText.y = 28;
       container.addChild(descText);
 
-      // Durability bar (equippable items only)
-      if (item.definition.maxDurability > 0) {
-        const pct = item.durabilityPercent;
-        const barX = INV_PANEL.w - 180;
-        const barW = 100;
-        const barH = 6;
-        const barY = 12;
-
-        const duraBg = new Graphics();
-        duraBg.roundRect(barX, barY, barW, barH, 3).fill(COLORS.button.bg);
-        container.addChild(duraBg);
-
-        let barColor = DURA_GREEN;
-        if (pct <= 0.3) barColor = DURA_RED;
-        else if (pct <= 0.6) barColor = DURA_YELLOW;
-
-        const duraBar = new Graphics();
-        duraBar.roundRect(barX, barY, Math.round(barW * pct), barH, 3).fill(barColor);
-        container.addChild(duraBar);
-
-        const duraText = new Text({
-          text: `${item.durability}/${item.definition.maxDurability}`,
-          style: new TextStyle({ ...TYPO.tiny, fill: COLORS.textDim }),
-        });
-        duraText.x = barX + barW + 8;
-        duraText.y = barY - 2;
-        container.addChild(duraText);
-      }
-
-      // Action buttons
+      // Action buttons — consumables get "使用" button (battle-only)
       if (item.isConsumable) {
         const useBtn = this.createSmallBtn('使用', () => {
           if (this.callbacks) this.callbacks.onUseItem(item.uid);
@@ -257,21 +215,11 @@ export class InventoryPanel extends Container {
         useBtn.x = INV_PANEL.w - 100;
         useBtn.y = 8;
         container.addChild(useBtn);
-      } else if (item.isEquippable && this.mode === 'map') {
-        const equipItem = item as EquippableItemInstance;
-        if (!equipItem.isEquipped) {
-          const equipBtn = this.createSmallBtn('装备', () => {
-            if (this.callbacks?.onEquipItem) this.callbacks.onEquipItem(item.uid);
-          });
-          equipBtn.x = INV_PANEL.w - 100;
-          equipBtn.y = 8;
-          container.addChild(equipBtn);
-        }
       }
     } else {
       // Empty slot
       const emptyStyle = new TextStyle({ ...TYPO.statText, fill: COLORS.textDim });
-      const emptyText = new Text({ text: `[物品槽 ${index + 1} - 空]`, style: emptyStyle });
+      const emptyText = new Text({ text: `[物品 ${index + 1} - 空]`, style: emptyStyle });
       emptyText.x = 10;
       emptyText.y = 12;
       container.addChild(emptyText);
@@ -312,44 +260,6 @@ export class InventoryPanel extends Container {
       nameText.y = 8;
       container.addChild(nameText);
 
-      // Durability
-      if (item.definition.maxDurability > 0) {
-        const pct = item.durabilityPercent;
-        const barX = INV_PANEL.w - 180;
-        const barW = 100;
-        const barH = 6;
-        const barY = 12;
-
-        const duraBg = new Graphics();
-        duraBg.roundRect(barX, barY, barW, barH, 3).fill(COLORS.button.bg);
-        container.addChild(duraBg);
-
-        let barColor = DURA_GREEN;
-        if (pct <= 0.3) barColor = DURA_RED;
-        else if (pct <= 0.6) barColor = DURA_YELLOW;
-
-        const duraBar = new Graphics();
-        duraBar.roundRect(barX, barY, Math.round(barW * pct), barH, 3).fill(barColor);
-        container.addChild(duraBar);
-
-        const duraText = new Text({
-          text: `${item.durability}/${item.definition.maxDurability}`,
-          style: new TextStyle({ ...TYPO.tiny, fill: COLORS.textDim }),
-        });
-        duraText.x = barX + barW + 8;
-        duraText.y = barY - 2;
-        container.addChild(duraText);
-      }
-
-      // Unequip button — only in map mode
-      if (this.mode === 'map') {
-        const unequipBtn = this.createSmallBtn('卸下', () => {
-          if (this.callbacks?.onUnequipItem) this.callbacks.onUnequipItem(slotType);
-        });
-        unequipBtn.x = INV_PANEL.w - 100;
-        unequipBtn.y = 8;
-        container.addChild(unequipBtn);
-      }
     } else {
       const emptyStyle = new TextStyle({ ...TYPO.statText, fill: COLORS.textDim });
       const emptyText = new Text({ text: '(空)', style: emptyStyle });
@@ -361,10 +271,9 @@ export class InventoryPanel extends Container {
     this.contentArea.addChild(container);
   }
 
-  // ═══════════════════════════════════════════════════════
+  // ══════════════════════════════════════════════════════
   // Helpers
-  // ═══════════════════════════════════════════════════════
-
+  // ══════════════════════════════════════════════════════
   private createSmallBtn(label: string, onClick: () => void): Container {
     const btn = new Container();
     const bg = new Graphics();

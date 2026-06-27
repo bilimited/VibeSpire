@@ -1,7 +1,7 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { REGIONS, PLAYER_STATS, TYPO } from '../layout';
-import type { Player } from '../../character/player';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { REGIONS, PLAYER_STATS, TYPO } from '../../layout';
+import type { Player } from '../../../character/player';
 import { EquipmentView } from './EquipmentView';
 
 /** Renders player HP bar, block, energy orbs, and power list. */

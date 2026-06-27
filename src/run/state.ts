@@ -9,7 +9,6 @@ import type { CardRegistry } from '../data/cards/registry';
 export interface SerializedItem {
   itemId: string;
   uid: string;
-  durability: number;
   stackCount: number;
 }
 
@@ -234,22 +233,7 @@ export class RunState {
     return cloned;
   }
 
-  // ── 物品栏地图操作 ──
-
-  /** 在地图上使用消耗品（直接修改 RunState） */
-  useItemOnMap(uid: string): boolean {
-    const idx = this.inventory.items.findIndex(
-      (s) => s !== null && s.uid === uid,
-    );
-    if (idx === -1) return false;
-    const serialized = this.inventory.items[idx]!;
-    if (serialized.stackCount > 1) {
-      serialized.stackCount -= 1;
-    } else {
-      this.inventory.items[idx] = null;
-    }
-    return true;
-  }
+  // ── 物品栏操作（地图层面，仅用于遭遇奖励等） ──
 
   /** 在地图上添加物品到物品栏（找空闲槽位） */
   addItemToMap(serialized: SerializedItem): boolean {

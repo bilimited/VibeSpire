@@ -1,7 +1,7 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { MAP, TYPO } from '../layout';
-import type { MapNode } from '../../map/types';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { MAP, TYPO } from '../../layout';
+import type { MapNode } from '../../../map/types';
 
 /** Status flags that determine how a node is rendered. */
 export interface MapNodeVisualState {

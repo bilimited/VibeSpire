@@ -1,6 +1,6 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { END_TURN_BTN, TYPO, rightEdgeX, bottomEdgeY } from '../layout';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { END_TURN_BTN, TYPO, rightEdgeX, bottomEdgeY } from '../../layout';
 
 /** End Turn button. Calls onEndTurn when clicked during player turn. */
 export class EndTurnButton extends Container {

@@ -1,7 +1,7 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { COMPANION_PANEL, TYPO } from '../layout';
-import type { Companion } from '../../character/companion';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { COMPANION_PANEL, TYPO } from '../../layout';
+import type { Companion } from '../../../character/companion';
 
 /** Renders a single companion's HP bar, block, intent, and powers. */
 export class CompanionStats extends Container {

@@ -1,8 +1,8 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { CardType, TargetType } from '../../card/enums';
-import type { CardDefinition } from '../../card/definition';
-import { CARD, TYPO, HOVER } from '../layout';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { CardType, TargetType } from '../../../card/enums';
+import type { CardDefinition } from '../../../card/definition';
+import { CARD, TYPO, HOVER } from '../../layout';
 
 const TEXT_PAD = 16; // horizontal padding inside card for word-wrap
 
@@ -29,7 +29,7 @@ function targetIcon(tt: TargetType): string {
   switch (tt) {
     case TargetType.SELF: return '';
     case TargetType.SINGLE_ENEMY: return '→';
-    case TargetType.ALL_ENEMIES: return '⇉';
+    case TargetType.ALL_ENEMIES: return '→→';
     case TargetType.RANDOM_ENEMY: return '?';
     case TargetType.NONE: return '';
   }

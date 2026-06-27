@@ -1,17 +1,10 @@
 import { Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { COLORS } from './components/colors';
-import { DESIGN_W, MAP, MAP_NODE_POSITIONS, INV_BTN, TYPO } from './layout';
+import { DESIGN_W, MAP, MAP_NODE_POSITIONS, TYPO } from './layout';
 import { getNeighbors, MapNodeType } from '../map/types';
-import { createEdgesGraphic } from './components/MapEdgeRenderer';
-import { MapNodeContainer } from './components/MapNodeContainer';
-import { InventoryButton } from './components/InventoryButton';
-import { InventoryPanel } from './components/InventoryPanel';
-import type { InventoryPanelCallbacks } from './components/InventoryPanel';
-import type { InventorySlots } from '../items/inventory_slots';
-import type { ItemInstance } from '../items/instance';
-import { EquippableItemInstance } from '../items/instance';
+import { createEdgesGraphic } from './components/map/MapEdgeRenderer';
+import { MapNodeContainer } from './components/map/MapNodeContainer';
 import { SlotType } from '../items/definitions';
-import { createEmptyInventory, setSlotItem } from '../items/inventory_slots';
 import type { SerializedInventory } from '../run/state';
 import type { ItemRegistry } from '../items/registry';
 
@@ -41,8 +34,6 @@ export interface MapInventoryCallbacks {
   onEquipItem: (itemUid: string) => void;
   /** Unequip an item from a slot back to the inventory bag. */
   onUnequipItem: (slot: SlotType) => void;
-  /** Use a consumable item (map-level, e.g. healing potion). */
-  onUseItem: (itemUid: string) => void;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -88,9 +79,7 @@ export class MapScene {
   private nodeContainers: MapNodeContainer[] = [];
   private partyInfo: PartyInfo | null = null;
 
-  // Inventory
-  private inventoryBtn: InventoryButton;
-  private inventoryPanel: InventoryPanel;
+  // Inventory (equipment management data — UI handled separately)
   private itemRegistry: ItemRegistry | null = null;
   private serializedInventory: SerializedInventory | null = null;
   private mapInventoryCallbacks: MapInventoryCallbacks | null = null;
@@ -116,16 +105,7 @@ export class MapScene {
     this.container.addChild(this.hudLayer);
     this.container.addChild(this.modalLayer);
 
-    // Inventory button
-    this.inventoryBtn = new InventoryButton();
-    this.inventoryBtn.x = PARTY_PANEL.x;
-    this.inventoryBtn.y = INV_BTN_Y;
-    this.inventoryBtn.onClick = () => this.toggleInventory();
-    this.hudLayer.addChild(this.inventoryBtn);
-
-    // Inventory panel (modal)
-    this.inventoryPanel = new InventoryPanel();
-    this.modalLayer.addChild(this.inventoryPanel);
+    // Inventory management is battle-only; no map-level inventory UI.
   }
 
   setMap(gameMap: GameMap): void {
@@ -151,11 +131,9 @@ export class MapScene {
     this.updateInventoryBadge();
   }
 
-  /** Update the inventory button badge after an item change. */
+  /** Update inventory badge — no-op (inventory UI is battle-only). */
   updateInventoryBadge(): void {
-    if (!this.serializedInventory) return;
-    const count = this.serializedInventory.items.filter((s) => s !== null).length;
-    this.inventoryBtn.setItemCount(count);
+    // Inventory panel shown in battle only; map has no inventory UI.
   }
 
   /** Full rebuild: edges → nodes → HUD. Call after any state change. */
@@ -232,105 +210,11 @@ export class MapScene {
       this.renderPartyStatus();
     }
 
-    // ── Inventory button (re-add to hudLayer after HUD clear) ──
-    this.hudLayer.addChild(this.inventoryBtn);
   }
 
   // ═══════════════════════════════════════════════════════════
-  // Inventory
+  // Inventory — no map-level UI (items are battle-only)
   // ═══════════════════════════════════════════════════════════
-
-  private toggleInventory(): void {
-    if (!this.itemRegistry || !this.serializedInventory) return;
-
-    if (this.inventoryPanel.isOpen) {
-      this.inventoryPanel.hide();
-      return;
-    }
-
-    // Build InventorySlots from SerializedInventory + ItemRegistry
-    const slots = this.buildInventorySlots();
-
-    const callbacks: InventoryPanelCallbacks = {
-      onUseItem: (uid) => {
-        if (this.mapInventoryCallbacks) this.mapInventoryCallbacks.onUseItem(uid);
-        this.inventoryPanel.hide();
-      },
-      onEquipItem: (uid) => {
-        if (this.mapInventoryCallbacks) this.mapInventoryCallbacks.onEquipItem(uid);
-        this.inventoryPanel.hide();
-      },
-      onUnequipItem: (slot) => {
-        if (this.mapInventoryCallbacks) {
-          this.mapInventoryCallbacks.onUnequipItem(slot as SlotType);
-        }
-        this.inventoryPanel.hide();
-      },
-      onClose: () => {
-        // Panel closed
-      },
-    };
-
-    this.inventoryPanel.show(slots, callbacks, 'map');
-  }
-
-  /** Build runtime InventorySlots from SerializedInventory using ItemRegistry. */
-  private buildInventorySlots(): InventorySlots {
-    const inv = createEmptyInventory();
-    if (!this.itemRegistry || !this.serializedInventory) return inv;
-
-    const ser = this.serializedInventory;
-
-    // Restore equipped items
-    if (ser.weapon) {
-      const item = this.deserializeEquippable(ser.weapon);
-      if (item) setSlotItem(inv, SlotType.WEAPON, item);
-    }
-    if (ser.equipment) {
-      const item = this.deserializeEquippable(ser.equipment);
-      if (item) setSlotItem(inv, SlotType.EQUIPMENT, item);
-    }
-    for (let i = 0; i < 2; i++) {
-      const serAcc = ser.accessories[i];
-      if (serAcc) {
-        const item = this.deserializeEquippable(serAcc);
-        if (item) {
-          const slot = i === 0 ? SlotType.ACCESSORY_1 : SlotType.ACCESSORY_2;
-          setSlotItem(inv, slot, item);
-        }
-      }
-    }
-
-    // Restore bag items
-    for (let i = 0; i < 4; i++) {
-      const serItem = ser.items[i];
-      if (serItem) {
-        const item = this.deserializeItem(serItem);
-        if (item) {
-          inv.items[i] = item;
-        }
-      }
-    }
-
-    return inv;
-  }
-
-  /** Create an ItemInstance from a SerializedItem entry. */
-  private deserializeItem(ser: { itemId: string; uid: string; durability: number; stackCount: number }): ItemInstance | null {
-    if (!this.itemRegistry) return null;
-    const inst = this.itemRegistry.createInstance(ser.itemId, ser.uid);
-    if (!inst) return null;
-    inst.durability = ser.durability;
-    inst.stackCount = ser.stackCount;
-    return inst;
-  }
-
-  /** Create an EquippableItemInstance — returns null if the item is not equippable. */
-  private deserializeEquippable(ser: { itemId: string; uid: string; durability: number; stackCount: number }): EquippableItemInstance | null {
-    const inst = this.deserializeItem(ser);
-    if (!inst || !(inst instanceof EquippableItemInstance)) return null;
-    return inst;
-  }
 
   // ═══════════════════════════════════════════════════════════
   // Party status rendering

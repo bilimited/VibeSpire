@@ -1,6 +1,6 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { INV_BTN } from '../layout';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { INV_BTN } from '../../layout';
 
 /**
  * Inventory toggle button for the battle HUD.

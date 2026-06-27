@@ -5,26 +5,26 @@ import { BattleEngine } from '../battle/engine';
 import type { GameContext } from '../core/context';
 import type { CardInstance } from '../card/instance';
 import type { Character } from '../character/base';
-import { PlayerStats } from './components/PlayerStats';
-import { EnemyStats } from './components/EnemyStats';
-import { CompanionStats } from './components/CompanionStats';
-import { BattleLog } from './components/BattleLog';
-import { HandArea } from './components/HandArea';
-import { EndTurnButton } from './components/EndTurnButton';
-import { PileButton } from './components/PileButton';
-import { PileViewerModal } from './components/PileViewerModal';
-import { TargetOverlay } from './components/TargetOverlay';
-import { ChoiceModal } from './components/ChoiceModal';
-import { ContinueOverlay } from './components/ContinueOverlay';
-import { GameOverScreen } from './components/GameOverScreen';
-import { InventoryButton } from './components/InventoryButton';
-import { InventoryPanel } from './components/InventoryPanel';
-import type { InventoryPanelCallbacks } from './components/InventoryPanel';
+import { PlayerStats } from './components/battle/PlayerStats';
+import { EnemyStats } from './components/battle/EnemyStats';
+import { CompanionStats } from './components/battle/CompanionStats';
+import { BattleLog } from './components/battle/BattleLog';
+import { HandArea } from './components/battle/HandArea';
+import { EndTurnButton } from './components/battle/EndTurnButton';
+import { PileButton } from './components/battle/PileButton';
+import { PileViewerModal } from './components/battle/PileViewerModal';
+import { TargetOverlay } from './components/battle/TargetOverlay';
+import { ChoiceModal } from './components/battle/ChoiceModal';
+import { ContinueOverlay } from './components/battle/ContinueOverlay';
+import { GameOverScreen } from './components/battle/GameOverScreen';
+import { InventoryButton } from './components/battle/InventoryButton';
+import { InventoryPanel } from './components/battle/InventoryPanel';
+import type { InventoryPanelCallbacks } from './components/battle/InventoryPanel';
 import type { PlayerPrompt, ChoiceResult } from '../core/prompt';
 import { PromptType } from '../core/prompt';
 import { REGIONS, ENEMY_PANEL, COMPANION_PANEL, PLAYER_STATS, INV_BTN } from './layout';
-import { FloatingNumberManager } from './components/FloatingNumber';
-import { ScreenShake } from './components/ScreenShake';
+import { FloatingNumberManager } from './components/vfx/FloatingNumber';
+import { ScreenShake } from './components/vfx/ScreenShake';
 import { COLORS } from './components/colors';
 import { getEquippedItems } from '../items/inventory_slots';
 
@@ -410,6 +410,8 @@ export class BattleScene {
 
   private toggleInventory(): void {
     if (!this.ctx || !this.engine) return;
+    // Only allow item use during player turn
+    if (!this.ctx.battle_state.isPlayerTurn) return;
     if (this.inventoryPanel.isOpen) {
       this.inventoryPanel.hide();
       return;
@@ -426,7 +428,7 @@ export class BattleScene {
         // Panel closed
       },
     };
-    this.inventoryPanel.show(this.ctx.player.inventory, callbacks, 'battle');
+    this.inventoryPanel.show(this.ctx.player.inventory, callbacks);
   }
 
   private showPile(pile: 'draw' | 'discard' | 'exhaust'): void {

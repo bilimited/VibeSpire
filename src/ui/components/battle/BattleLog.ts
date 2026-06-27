@@ -1,9 +1,9 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { REGIONS, BATTLE_LOG, TYPO } from '../layout';
-import type { GameContext } from '../../core/context';
-import type { LogEntry } from '../../core/log_types';
-import { LogImportance } from '../../core/log_types';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { REGIONS, BATTLE_LOG, TYPO } from '../../layout';
+import type { GameContext } from '../../../core/context';
+import type { LogEntry } from '../../../core/log_types';
+import { LogImportance } from '../../../core/log_types';
 
 interface FilterButton {
   label: string;

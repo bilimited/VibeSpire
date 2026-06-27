@@ -6,12 +6,10 @@
  *
  * 与普通 Power 的区别：
  * - 持有 sourceItem 引用，用于跟踪装备来源
- * - 提供 onBreak / onDurabilityChange 等装备专用钩子
  * - powerId 使用 equip_<uid> 格式确保多实例唯一性
  */
 
 import { Power, PowerDuration } from '../power/base';
-import type { GameContext } from '../core/context';
 import type { EquippableItemInstance } from './instance';
 
 export abstract class EquipmentPower extends Power {
@@ -29,15 +27,5 @@ export abstract class EquipmentPower extends Power {
     this.powerId = `equip_${sourceItem.uid}`;
     // 使用装备名称作为 Power 显示名称
     this.name = sourceItem.definition.name;
-  }
-
-  /** 耐久度变化时触发（可选重写） */
-  onDurabilityChange(_ctx: GameContext, _oldDurability: number, _newDurability: number): void {
-    // 默认无操作
-  }
-
-  /** 装备损坏时触发（可选重写） */
-  onBreak(_ctx: GameContext): void {
-    // 默认无操作
   }
 }

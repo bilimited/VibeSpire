@@ -1,6 +1,6 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, canvasCenter } from '../layout';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, canvasCenter } from '../../layout';
 
 /** Victory / Defeat full-screen overlay. */
 export class GameOverScreen extends Container {
@@ -37,13 +37,13 @@ export class GameOverScreen extends Container {
     this.overlay.rect(0, 0, DESIGN_W, DESIGN_H).fill({ color: 0x000000, alpha: OVERLAY_ALPHAS.gameOver });
 
     if (result === 'victory') {
-      this.titleText.text = '胜 利 !';
+      this.titleText.text = '胜利！';
       this.titleText.style = new TextStyle({ ...TYPO.heading, fill: 0xffcc00 });
-      this.subtitleText.text = `所有敌人已被击败 · 第 ${turnNumber} 回合`;
+      this.subtitleText.text = `所有敌人已被击败 · 共 ${turnNumber} 回合`;
     } else {
-      this.titleText.text = '败 北...';
+      this.titleText.text = '败北..';
       this.titleText.style = new TextStyle({ ...TYPO.heading, fill: 0xcc3333 });
-      this.subtitleText.text = `你倒下了 · 第 ${turnNumber} 回合`;
+      this.subtitleText.text = `你倒下了 · 共 ${turnNumber} 回合`;
     }
 
     // Center everything

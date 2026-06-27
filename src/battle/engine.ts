@@ -212,10 +212,13 @@ export class BattleEngine {
 
   // ── Item operations ─────────────────────────────────────
 
-  /** Use a consumable item from inventory. */
-  useItem(itemUid: string, target?: Character): void {
+  /**
+   * Use a consumable item from inventory.
+   * All items are battle-only; effects are executed via the CardEffect system.
+   */
+  useItem(itemUid: string): void {
     this.ctx.action_queue.push(
-      new UseItemAction(this.ctx.player, itemUid, target),
+      new UseItemAction(this.ctx.player, itemUid),
     );
     this.ctx.action_queue.runAll(this.ctx);
   }
@@ -364,7 +367,6 @@ function itemToSerialized(item: ItemInstance | null): SerializedItem | null {
   return {
     itemId: item.definition.itemId,
     uid: item.uid,
-    durability: item.durability,
     stackCount: item.stackCount,
   };
 }

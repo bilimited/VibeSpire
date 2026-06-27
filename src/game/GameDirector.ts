@@ -23,7 +23,7 @@ import { Random } from '../core/random';
 import type { CardRegistry } from '../data/cards/registry';
 import type { CompanionRegistry } from '../data/companions/registry';
 import { generateUid } from '../items/instance';
-import { SlotType, ItemUseTiming } from '../items/definitions';
+import { SlotType } from '../items/definitions';
 
 import type { PixiApp } from '../ui/PixiApp';
 import type { BattleScene as BattleSceneT } from '../ui/BattleScene';
@@ -75,7 +75,7 @@ export class GameDirector {
     const enemyRegistry = createEnemyRegistry();
     this.companionRegistry = createCompanionRegistry();
     this.itemRegistry = createItemRegistry();
-    this.battleFactory = new BattleFactory(enemyRegistry, this.companionRegistry, this.itemRegistry);
+    this.battleFactory = new BattleFactory(enemyRegistry, this.companionRegistry, this.itemRegistry, this.cardRegistry);
     this.encounterRegistry = createEncounterRegistry();
 
     // ── 1b. Create chapter enemy pools ──
@@ -138,7 +138,6 @@ export class GameDirector {
     this.runState.inventory.weapon = {
       itemId: 'iron_sword',
       uid: generateUid(),
-      durability: 50,
       stackCount: 1,
     };
 
@@ -146,23 +145,25 @@ export class GameDirector {
     this.runState.inventory.equipment = {
       itemId: 'leather_armor',
       uid: generateUid(),
-      durability: 40,
       stackCount: 1,
     };
 
-    // 2× health potions in bag
+    // 2× health potions in bag (separate slots, one each)
     this.runState.inventory.items[0] = {
       itemId: 'health_potion',
       uid: generateUid(),
-      durability: 0,
-      stackCount: 2,
+      stackCount: 1,
+    };
+    this.runState.inventory.items[1] = {
+      itemId: 'health_potion',
+      uid: generateUid(),
+      stackCount: 1,
     };
 
     // 1× block potion in bag
-    this.runState.inventory.items[1] = {
+    this.runState.inventory.items[2] = {
       itemId: 'block_potion',
       uid: generateUid(),
-      durability: 0,
       stackCount: 1,
     };
   }
@@ -175,7 +176,6 @@ export class GameDirector {
     const callbacks: MapInventoryCallbacks = {
       onEquipItem: (uid) => this.handleMapEquipItem(uid),
       onUnequipItem: (slot) => this.handleMapUnequipItem(slot),
-      onUseItem: (uid) => this.handleMapUseItem(uid),
     };
     this.mapScene.setInventoryContext(
       this.itemRegistry,
@@ -265,45 +265,6 @@ export class GameDirector {
     const freeIdx = inv.items.findIndex((s) => s === null);
     if (freeIdx !== -1) {
       inv.items[freeIdx] = item;
-    }
-
-    this.mapScene.updateInventoryBadge();
-    this.refreshPartyDisplay();
-  }
-
-  /** Use a consumable item on the map. */
-  private handleMapUseItem(uid: string): void {
-    const inv = this.runState.inventory;
-
-    // Find item in bag
-    const bagIdx = inv.items.findIndex((s) => s !== null && s.uid === uid);
-    if (bagIdx === -1) return;
-    const item = inv.items[bagIdx]!;
-
-    // Look up definition
-    const def = this.itemRegistry.get(item.itemId);
-    if (!def || !def.isConsumable) return;
-
-    // Check timing — BATTLE_ONLY items cannot be used on map
-    if (def.useTiming === ItemUseTiming.BATTLE_ONLY) return;
-
-    // Apply consumable effects (map-level: direct RunState mutation)
-    for (const effect of def.consumableEffects) {
-      switch (effect.effectType) {
-        case 'heal':
-          this.runState.heal(effect.amount ?? 0);
-          break;
-        // Other effect types (gain_block, gain_energy, draw_cards, deal_damage,
-        // apply_power) are battle-only and shouldn't appear on ANYTIME items,
-        // but we silently skip them just in case.
-      }
-    }
-
-    // Reduce stack or remove
-    if (item.stackCount > 1) {
-      item.stackCount -= 1;
-    } else {
-      inv.items[bagIdx] = null;
     }
 
     this.mapScene.updateInventoryBadge();
@@ -722,7 +683,6 @@ export class GameDirector {
     const serialized: SerializedItem = {
       itemId,
       uid: generateUid(),
-      durability: def.maxDurability,
       stackCount: 1,
     };
 

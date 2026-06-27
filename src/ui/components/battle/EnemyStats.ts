@@ -1,7 +1,7 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { ENEMY_PANEL, TYPO } from '../layout';
-import type { Enemy } from '../../character/enemy';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { ENEMY_PANEL, TYPO } from '../../layout';
+import type { Enemy } from '../../../character/enemy';
 
 /** Renders a single enemy's HP bar, block, intent, and powers. */
 export class EnemyStats extends Container {

@@ -31,25 +31,12 @@ export function resetUidCounter(): void {
 export class ItemInstance {
   readonly uid: string;
   readonly definition: ItemDefinition;
-  durability: number;
   stackCount: number;
 
   constructor(definition: ItemDefinition, uid?: string) {
     this.uid = uid ?? generateUid();
     this.definition = definition;
-    this.durability = definition.maxDurability;
     this.stackCount = 1;
-  }
-
-  /** 当前耐久度百分比 [0, 1] */
-  get durabilityPercent(): number {
-    if (this.definition.maxDurability <= 0) return 0;
-    return Math.max(0, this.durability / this.definition.maxDurability);
-  }
-
-  /** 物品是否已损坏（耐久度归零） */
-  get isBroken(): boolean {
-    return this.definition.maxDurability > 0 && this.durability <= 0;
   }
 
   /** 是否为可装备物品 */
@@ -94,20 +81,6 @@ export class EquippableItemInstance extends ItemInstance {
   createPower(): Power | null {
     if (!this.definition.powerFactory) return null;
     return this.definition.powerFactory(this);
-  }
-
-  /** 减少耐久度，返回是否损坏（耐久归零） */
-  reduceDurability(amount: number = 1): boolean {
-    this.durability = Math.max(0, this.durability - amount);
-    return this.isBroken;
-  }
-
-  /** 修复耐久度 */
-  repairDurability(amount: number): void {
-    this.durability = Math.min(
-      this.definition.maxDurability,
-      this.durability + amount,
-    );
   }
 
   /** 根据 slotType 获取推荐的装备槽位 */

@@ -1,6 +1,6 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { PILE_BTN, TYPO } from '../layout';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { PILE_BTN, TYPO } from '../../layout';
 
 /**
  * Small reusable button showing a pile name and card count.

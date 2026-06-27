@@ -188,14 +188,6 @@ export interface ItemRemovedEvent extends GameEvent {
   readonly reason: 'consumed' | 'broken' | 'dropped';
 }
 
-export interface ItemDurabilityChangedEvent extends GameEvent {
-  readonly type: 'item_durability_changed';
-  readonly item: EquippableItemInstance;
-  readonly character: Character;
-  readonly oldDurability: number;
-  readonly newDurability: number;
-}
-
 export interface InventoryFullEvent extends GameEvent {
   readonly type: 'inventory_full';
   readonly item: ItemInstance;
@@ -230,5 +222,4 @@ export type AnyGameEvent =
   | ItemEquippedEvent
   | ItemUnequippedEvent
   | ItemRemovedEvent
-  | ItemDurabilityChangedEvent
   | InventoryFullEvent;

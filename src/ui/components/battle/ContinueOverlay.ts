@@ -1,6 +1,6 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { END_TURN_BTN, TYPO, rightEdgeX, bottomEdgeY } from '../layout';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { END_TURN_BTN, TYPO, rightEdgeX, bottomEdgeY } from '../../layout';
 
 /**
  * A small "继续" button shown in the bottom-right corner (replaces EndTurnButton

@@ -1,8 +1,8 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
 import { createCardGraphic } from './CardRenderer';
-import { CARD, PILE_VIEWER, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX, centerY } from '../layout';
-import type { CardInstance } from '../../card/instance';
+import { CARD, PILE_VIEWER, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX, centerY } from '../../layout';
+import type { CardInstance } from '../../../card/instance';
 
 /**
  * Full-screen modal that displays cards in a pile as a non-interactive grid.

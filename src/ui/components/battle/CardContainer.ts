@@ -1,7 +1,7 @@
-import { Container } from 'pixi.js';
-import type { CardInstance } from '../../card/instance';
+﻿import { Container } from 'pixi.js';
+import type { CardInstance } from '../../../card/instance';
 import { createCardGraphic } from './CardRenderer';
-import { HOVER } from '../layout';
+import { HOVER } from '../../layout';
 
 /** Interactive card wrapper. Adds hover/click behavior to the static card graphic. */
 export class CardContainer extends Container {

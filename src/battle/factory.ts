@@ -11,11 +11,12 @@ import { CardInstance } from '../card/instance';
 import type { CardDefinition } from '../card/definition';
 import type { EnemyRegistry } from '../data/enemies/registry';
 import type { CompanionRegistry } from '../data/companions/registry';
+import type { CardRegistry } from '../data/cards/registry';
 import type { GameContext } from '../core/context';
 import type { UnitState, SerializedInventory } from '../run/state';
 import { ItemInstance, EquippableItemInstance } from '../items/instance';
 import type { ItemRegistry } from '../items/registry';
-import { createEmptyInventory, setSlotItem, findFreeItemSlot } from '../items/inventory_slots';
+import { createEmptyInventory, setSlotItem, findFreeItemSlot, getEquippedItems } from '../items/inventory_slots';
 
 /**
  * 单场战斗的配置——纯数据，不含注册中心依赖。
@@ -59,15 +60,18 @@ export class BattleFactory {
   private enemyRegistry: EnemyRegistry;
   private companionRegistry: CompanionRegistry;
   private itemRegistry: ItemRegistry | null = null;
+  private cardRegistry: CardRegistry | null = null;
 
   constructor(
     enemyRegistry: EnemyRegistry,
     companionRegistry: CompanionRegistry,
     itemRegistry?: ItemRegistry,
+    cardRegistry?: CardRegistry,
   ) {
     this.enemyRegistry = enemyRegistry;
     this.companionRegistry = companionRegistry;
     this.itemRegistry = itemRegistry ?? null;
+    this.cardRegistry = cardRegistry ?? null;
   }
 
   /** 根据配置创建一场新的战斗 */
@@ -128,6 +132,20 @@ export class BattleFactory {
       new AddCardAction(card, player, CardZone.DRAW_PILE).execute(ctx);
     }
 
+    // ── 装备绑定卡牌（战斗开始时洗入抽牌堆） ──
+    if (this.cardRegistry) {
+      const equipped = getEquippedItems(player.inventory);
+      for (const item of equipped) {
+        for (const cardId of item.definition.boundCardIds) {
+          const cardDef = this.cardRegistry.get(cardId);
+          if (cardDef) {
+            const card = new CardInstance(cardDef);
+            new AddCardAction(card, player, CardZone.DRAW_PILE).execute(ctx);
+          }
+        }
+      }
+    }
+
     const engine = new BattleEngine(ctx);
     return { ctx, engine };
   }
@@ -144,7 +162,6 @@ export class BattleFactory {
     if (serialized.weapon) {
       const inst = this.itemRegistry.createInstance(serialized.weapon.itemId, serialized.weapon.uid);
       if (inst instanceof EquippableItemInstance) {
-        inst.durability = serialized.weapon.durability;
         inst.stackCount = serialized.weapon.stackCount;
         setSlotItem(player.inventory, inst.definition.slotType!, inst);
         const power = inst.createPower();
@@ -158,7 +175,6 @@ export class BattleFactory {
     if (serialized.equipment) {
       const inst = this.itemRegistry.createInstance(serialized.equipment.itemId, serialized.equipment.uid);
       if (inst instanceof EquippableItemInstance) {
-        inst.durability = serialized.equipment.durability;
         inst.stackCount = serialized.equipment.stackCount;
         setSlotItem(player.inventory, inst.definition.slotType!, inst);
         const power = inst.createPower();
@@ -174,7 +190,6 @@ export class BattleFactory {
       if (ser) {
         const inst = this.itemRegistry.createInstance(ser.itemId, ser.uid);
         if (inst instanceof EquippableItemInstance) {
-          inst.durability = ser.durability;
           inst.stackCount = ser.stackCount;
           setSlotItem(player.inventory, inst.definition.slotType!, inst);
           const power = inst.createPower();
@@ -191,7 +206,6 @@ export class BattleFactory {
       if (ser) {
         const inst = this.itemRegistry.createInstance(ser.itemId, ser.uid);
         if (inst) {
-          inst.durability = ser.durability;
           inst.stackCount = ser.stackCount;
           player.inventory.items[i] = inst;
         }

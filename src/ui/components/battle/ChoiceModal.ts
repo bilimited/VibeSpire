@@ -1,10 +1,10 @@
-import { Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { COLORS } from './colors';
-import { PromptType, type PlayerPrompt, type ChoiceResult } from '../../core/prompt';
-import { CardZone } from '../../card/enums';
-import type { CardInstance } from '../../card/instance';
+﻿import { Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { COLORS } from '../colors';
+import { PromptType, type PlayerPrompt, type ChoiceResult } from '../../../core/prompt';
+import { CardZone } from '../../../card/enums';
+import type { CardInstance } from '../../../card/instance';
 import { CardContainer } from './CardContainer';
-import { CARD, CHOICE_MODAL, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX } from '../layout';
+import { CARD, CHOICE_MODAL, DESIGN_W, DESIGN_H, OVERLAY_ALPHAS, TYPO, centerX } from '../../layout';
 
 const ZONE_NAMES: Record<string, string> = {
   [PromptType.CHOOSE_FROM_HAND]: '手牌',
@@ -128,8 +128,8 @@ export class ChoiceModal extends Container {
     // Update count text
     if (this.currentPrompt) {
       const p = this.currentPrompt;
-      this.countText.text = `已选: ${this.selectedIndices.size}/${p.maxChoices}` +
-        (p.minChoices > 0 ? ` (最少 ${p.minChoices} 张)` : '');
+      this.countText.text = `已选 ${this.selectedIndices.size}/${p.maxChoices}` +
+        (p.minChoices > 0 ? ` (最少${p.minChoices} 张)` : '');
     }
 
     // Enable/disable confirm button

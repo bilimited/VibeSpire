@@ -5,6 +5,7 @@ import {
   ApplyPowerAction,
   GainEnergyAction,
   LoseHpAction,
+  HealAction,
   PendingChoiceAction,
   DiscardCardAction,
   ExhaustCardAction,
@@ -127,6 +128,21 @@ export class LoseHpEffect extends CardEffect {
   execute(ec: EffectContext): void {
     ec.ctx.action_queue.push(
       new LoseHpAction(ec.source, this.amount),
+    );
+  }
+}
+
+export class HealEffect extends CardEffect {
+  private amount: number;
+
+  constructor(amount: number, condition: ConditionFn | null = null) {
+    super(condition);
+    this.amount = amount;
+  }
+
+  execute(ec: EffectContext): void {
+    ec.ctx.action_queue.push(
+      new HealAction(ec.source, this.amount),
     );
   }
 }

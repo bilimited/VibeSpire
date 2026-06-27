@@ -1,7 +1,7 @@
-import { Graphics } from 'pixi.js';
-import { COLORS } from './colors';
-import { MAP, MAP_NODE_POSITIONS } from '../layout';
-import type { MapEdge, MapChapter } from '../../map/types';
+﻿import { Graphics } from 'pixi.js';
+import { COLORS } from '../colors';
+import { MAP, MAP_NODE_POSITIONS } from '../../layout';
+import type { MapEdge, MapChapter } from '../../../map/types';
 
 /**
  * Renders edges between map nodes as lines.
