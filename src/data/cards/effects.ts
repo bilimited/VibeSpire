@@ -25,6 +25,7 @@ export class ImmolateEffect extends CardEffect {
       ec.ctx.action_queue.push(new DamageAction(ec.source, t, 21));
     }
     const burnCard = new CardInstance(this.burnDef);
+    burnCard.battleScoped = true; // 状态牌不跨战斗保留
     ec.ctx.action_queue.push(
       new AddCardAction(burnCard, ec.source, CardZone.DRAW_PILE),
     );

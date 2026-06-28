@@ -15,6 +15,16 @@ export class CardInstance {
   components: CardComponent[];
   counters: Record<string, number>;
 
+  /**
+   * If true, this card is removed from all zones at battle end
+   * instead of being collected back to the draw pile for the next battle.
+   *
+   * Set true for equipment-bound cards (re-added each battle),
+   * status/curse cards generated in combat, and any other temporary
+   * cards that should not persist across battles.
+   */
+  battleScoped: boolean = false;
+
   constructor(definition: CardDefinition) {
     this.definition = definition;
     this.effects = definition.createEffects();

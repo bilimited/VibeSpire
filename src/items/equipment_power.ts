@@ -9,12 +9,14 @@
  * - powerId 使用 equip_<uid> 格式确保多实例唯一性
  */
 
-import { Power, PowerDuration } from '../power/base';
+import { Power, PowerCategory, PowerDuration } from '../power/base';
 import type { EquippableItemInstance } from './instance';
 
 export abstract class EquipmentPower extends Power {
   /** 来源装备 */
   readonly sourceItem: EquippableItemInstance;
+
+  category = PowerCategory.EQUIPMENT;
 
   // 在构造函数中赋值（覆盖 Power 的抽象声明）
   declare powerId: string;

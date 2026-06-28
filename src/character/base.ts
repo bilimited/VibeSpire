@@ -1,5 +1,6 @@
 import { CardZone } from '../card/enums';
 import type { CardInstance } from '../card/instance';
+import { PowerCategory } from '../power/base';
 import type { Power, PowerRemoveReason } from '../power/base';
 import type { GameContext } from '../core/context';
 import type { AnyGameEvent } from '../events';
@@ -99,6 +100,41 @@ export abstract class Character {
 
   hasPower(powerId: string): boolean {
     return this.getPower(powerId) !== null;
+  }
+
+  /** Get all Powers of a specific category. */
+  getPowersByCategory(category: PowerCategory): Power[] {
+    return this.powers.filter(p => p.category === category);
+  }
+
+  /** Get all BUFF-category Powers (card-granted temporary effects). */
+  getBuffs(): Power[] {
+    return this.getPowersByCategory(PowerCategory.BUFF);
+  }
+
+  /**
+   * Remove all battle-scoped cards from every zone.
+   * Called at battle end to clean up equipment-bound cards,
+   * status/curse cards, and other temporary cards that should
+   * not persist across battles.
+   */
+  removeBattleScopedCards(): void {
+    const allZones: CardInstance[][] = [
+      this.drawPile,
+      this.hand,
+      this.discardPile,
+      this.exhaustPile,
+      this.limbo,
+      this.removedPile,
+    ];
+    for (const zone of allZones) {
+      for (let i = zone.length - 1; i >= 0; i--) {
+        const card = zone[i]!;
+        if (card.battleScoped) {
+          zone.splice(i, 1);
+        }
+      }
+    }
   }
 
   onTurnStart(ctx: GameContext): void {

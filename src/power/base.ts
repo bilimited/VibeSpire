@@ -3,6 +3,22 @@ import type { AnyGameEvent } from '../events';
 import type { Character } from '../character/base';
 import type { CardInstance } from '../card/instance';
 
+/**
+ * 语义分类：区分 Power 的性质（Buff / 装备 / 特性），与生命周期无关。
+ *
+ * - BUFF：卡牌或技能施加的临时增益/减益（力量、易伤、壁垒等）
+ * - EQUIPMENT：装备提供的持续效果（铁剑、皮甲等）
+ * - TRAIT：角色固有特性（未来扩展：种族天赋、职业被动等）
+ *
+ * 用于过滤，例如 "所有正面 Buff 翻倍" 或 "免疫负面 Buff"
+ * 不应影响 EQUIPMENT 或 TRAIT 类 Power。
+ */
+export enum PowerCategory {
+  BUFF = 'BUFF',
+  EQUIPMENT = 'EQUIPMENT',
+  TRAIT = 'TRAIT',
+}
+
 export enum PowerDuration {
   PERMANENT = 'PERMANENT',
   TURNS = 'TURNS',
@@ -27,6 +43,13 @@ export abstract class Power {
   turnsRemaining: number;
   owner: Character | null = null;
   eventHandler: ((event: AnyGameEvent) => void) | null = null;
+
+  /**
+   * Semantic category of this Power (BUFF, EQUIPMENT, TRAIT).
+   * Used for filtering — e.g. "double all positive Buffs" should only
+   * affect BUFF powers, not equipment or trait effects.
+   */
+  abstract category: PowerCategory;
 
   /**
    * If true, this Power is automatically removed at the end of each battle.
@@ -121,5 +144,6 @@ export abstract class Power {
  * effects extend Power directly.
  */
 export abstract class BattleScopedPower extends Power {
+  category = PowerCategory.BUFF;
   battleScoped = true;
 }

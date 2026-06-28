@@ -59,7 +59,7 @@ When a card effect needs player input (e.g. choose cards to discard), the effect
 | `src/run/state.ts` | `RunState` — cross-battle persistence (deck, HP, gold, companions, inventory) |
 | `src/map/types.ts` | `GameMap`, `MapNode`, `MapNodeType` — chapter/node graph types |
 | `src/map/defaults.ts` | `createDefaultMap()` — builds the default chapter 1 map |
-| `src/battle/factory.ts` | `BattleFactory` — two-phase lifecycle: `createRunContext()` (once) → `prepareBattle()`/`cleanupBattle()` (per battle) |
+| `src/battle/factory.ts` | `BattleFactory` — two-phase lifecycle: `createRunContext()` (once, persistent deck only) → `prepareBattle()` (spawn enemies, re-add equipment battle-scoped cards) / `cleanupBattle()` (remove enemies, battle-scoped Powers & cards) |
 | `src/data/cards/registry.ts` | `CardRegistry` — card definition lookup by id |
 | `src/data/enemies/registry.ts` | `EnemyRegistry` — enemy definition lookup |
 | `src/data/companions/registry.ts` | `CompanionRegistry` — companion definition lookup |
@@ -109,21 +109,51 @@ When a card effect needs player input (e.g. choose cards to discard), the effect
 
 ```
 Power (battleScoped = false)
-├── BattleScopedPower (battleScoped = true)  ← card-granted, auto-removed at battle end
+├── BattleScopedPower (category = BUFF, battleScoped = true)
 │   ├── StrengthPower, VulnerablePower, DexterityPower
 │   ├── CannotDrawPower, ThornsPower
 │   └── BarricadePower, FeelNoPainPower
-└── EquipmentPower (battleScoped = false)    ← equipment-granted, persists across battles
-    ├── IronSwordPower, LeatherArmorPower
-    ├── HeavyArmorPower, LuckyCharmPower
-    └── ThornRingPower
+├── EquipmentPower (category = EQUIPMENT, battleScoped = false)
+│   ├── IronSwordPower, LeatherArmorPower
+│   ├── HeavyArmorPower, LuckyCharmPower
+│   └── ThornRingPower
+└── (future) TraitPower (category = TRAIT, battleScoped = false)
+    ← character innate traits, not yet implemented
 ```
+
+**`PowerCategory`** (`src/power/base.ts`) is a semantic enum (`BUFF | EQUIPMENT | TRAIT`) that answers "what kind of effect is this?" It is independent of `battleScoped` (which answers "when does this expire?"). Use `category` for filtering — e.g. "double all positive Buffs" should only target `PowerCategory.BUFF`, not equipment or trait powers. `Character.getPowersByCategory(c)` and `Character.getBuffs()` provide convenient filtering.
 
 **`BattleScopedPower`** (`src/power/base.ts`) is the base class for card-granted buffs/debuffs. In `cleanupBattle()`, all powers with `battleScoped === true` are automatically removed from Player and Companions via `PowerRemoveReason.BATTLE_END`. Equipment powers extend `EquipmentPower` and persist as long as the equipment is equipped.
 
 ### Custom Power pattern
 
-Extend `BattleScopedPower` for battle-only powers, or `Power` directly for persistent powers. Set `powerId` and `name`, override relevant hooks. Examples in `src/data/powers/definitions.ts`: `StrengthPower`, `VulnerablePower`, `ThornsPower`, `BarricadePower`, `FeelNoPainPower`.
+Extend `BattleScopedPower` for card-granted buffs/debuffs (auto-sets `category = BUFF`), `EquipmentPower` for equipment effects (`category = EQUIPMENT`), or `Power` directly for other persistent powers (set `category` explicitly). Set `powerId` and `name`, override relevant hooks. Examples in `src/data/powers/definitions.ts`: `StrengthPower`, `VulnerablePower`, `ThornsPower`, `BarricadePower`, `FeelNoPainPower`.
+
+### Battle-scoped card lifecycle
+
+Cards have a symmetric `battleScoped` flag (mirroring `Power.battleScoped`):
+
+```
+Persistent deck (RunState.deck)
+        │
+        ▼
+prepareBattle()
+  1. collectAllCardsToDrawPile() — persistent cards → DRAW_PILE (battleScoped = false)
+  2. Equipment: fresh CardInstances → DRAW_PILE (battleScoped = true)
+        │
+        ▼
+  [ Battle: cards flow between zones normally ]
+        │
+        ▼
+cleanupBattle()
+  → removeBattleScopedCards() — battleScoped cards removed from ALL zones
+  → Persistent cards remain in their current zones
+  → Next prepareBattle() collects them back to DRAW_PILE
+```
+
+- **`CardInstance.battleScoped`** (`src/card/instance.ts`): if `true`, the card is removed from all zones at battle end. Equipment-bound cards are re-added fresh each `prepareBattle()`. In-combat status/curse cards should also set this flag.
+- **`Character.removeBattleScopedCards()`** (`src/character/base.ts`): sweeps all 6 card zones and removes cards with `battleScoped === true`.
+- **Equipment cards now battle-scoped**: `boundCardIds` are granted in `prepareBattle()` (not `createRunContext()`). Equip/Unequip mid-run requires no card tracking — the next `prepareBattle()` reads the current equipment state.
 
 ### Custom card effect pattern
 

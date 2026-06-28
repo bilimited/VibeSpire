@@ -514,7 +514,7 @@ export class AddCardAction extends GameAction {
     super();
   }
 
-  execute(ctx: GameContext): void {
+  execute(ctx: GameContext): void { 
     this.card.owner = this.character;
     this.card.zone = this.destinationZone;
     const zoneList = this.character.getCardsInZone(this.destinationZone);

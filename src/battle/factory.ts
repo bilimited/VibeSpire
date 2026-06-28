@@ -120,20 +120,6 @@ export class BattleFactory {
       new AddCardAction(card, player, CardZone.DRAW_PILE).execute(ctx);
     }
 
-    // ── Equipment-bound cards ──
-    if (this.cardRegistry) {
-      const equipped = getEquippedItems(player.inventory);
-      for (const item of equipped) {
-        for (const cardId of item.definition.boundCardIds) {
-          const cardDef = this.cardRegistry.get(cardId);
-          if (cardDef) {
-            const card = new CardInstance(cardDef);
-            new AddCardAction(card, player, CardZone.DRAW_PILE).execute(ctx);
-          }
-        }
-      }
-    }
-
     return ctx;
   }
 
@@ -165,6 +151,24 @@ export class BattleFactory {
     // ── Prepare companions ──
     for (const comp of ctx.companions) {
       comp.prepareForBattle();
+    }
+
+    // ── Equipment-bound cards (battle-scoped) ──
+    // Equipment grants fresh copies of bound cards at the start of
+    // each battle. These are marked battleScoped and removed in
+    // cleanupBattle() — they do not persist to future battles.
+    if (this.cardRegistry) {
+      const equipped = getEquippedItems(ctx.player.inventory);
+      for (const item of equipped) {
+        for (const cardId of item.definition.boundCardIds) {
+          const cardDef = this.cardRegistry.get(cardId);
+          if (cardDef) {
+            const card = new CardInstance(cardDef);
+            card.battleScoped = true;
+            new AddCardAction(card, ctx.player, CardZone.DRAW_PILE).execute(ctx);
+          }
+        }
+      }
     }
   }
 
@@ -199,6 +203,15 @@ export class BattleFactory {
           comp.removePower(power, ctx, PowerRemoveReason.BATTLE_END);
         }
       }
+    }
+
+    // ── Remove battle-scoped cards ──
+    // Equipment-bound cards, status/curse cards, and other temporary
+    // cards marked battleScoped are removed — they will be re-added
+    // by the next prepareBattle() if the equipment is still equipped.
+    ctx.player.removeBattleScopedCards();
+    for (const comp of ctx.companions) {
+      comp.removeBattleScopedCards();
     }
 
     // ── Clean up characters (reset block; keep persistent Powers) ──
