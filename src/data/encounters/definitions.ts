@@ -37,7 +37,6 @@ export enum OutcomeType {
   LOSE_GOLD = 'lose_gold',
   GAIN_CARD = 'gain_card',
   REMOVE_CARD = 'remove_card',
-  UPGRADE_CARD = 'upgrade_card',
   INCREASE_MAX_HP = 'increase_max_hp',
   DECREASE_MAX_HP = 'decrease_max_hp',
   GAIN_ITEM = 'gain_item',
@@ -51,7 +50,6 @@ export interface EncounterOutcome {
   readonly type: OutcomeType;
   readonly value?: number;
   readonly cardId?: string;
-  readonly upgraded?: boolean;
   /** For GAIN_ITEM / LOSE_ITEM: item ID from ItemRegistry */
   readonly itemId?: string;
   /** For ADVANCE: which stage to jump to */
@@ -157,7 +155,7 @@ export const WANDERING_MERCHANT: EncounterDef = {
         condition: { type: ConditionType.GOLD_ABOVE, value: 50 },
         outcomes: [
           { type: OutcomeType.LOSE_GOLD, value: 50 },
-          { type: OutcomeType.GAIN_CARD, cardId: 'immolate', upgraded: false },
+          { type: OutcomeType.GAIN_CARD, cardId: 'immolate' },
           { type: OutcomeType.END_ENCOUNTER },
         ],
       },
@@ -167,7 +165,7 @@ export const WANDERING_MERCHANT: EncounterDef = {
         condition: { type: ConditionType.GOLD_ABOVE, value: 35 },
         outcomes: [
           { type: OutcomeType.LOSE_GOLD, value: 35 },
-          { type: OutcomeType.GAIN_CARD, cardId: 'heavy_strike', upgraded: false },
+          { type: OutcomeType.GAIN_CARD, cardId: 'heavy_strike' },
           { type: OutcomeType.END_ENCOUNTER },
         ],
       },

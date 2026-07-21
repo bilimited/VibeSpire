@@ -314,6 +314,49 @@ export class RemoveCardAction extends GameAction {
   }
 }
 
+/** Permanently remove a card from the run instead of only from this battle. */
+export class PurgeCardAction extends GameAction {
+  constructor(
+    public card: CardInstance,
+    public character: Character,
+  ) {
+    super();
+  }
+
+  execute(ctx: GameContext): void {
+    const zones = [
+      CardZone.HAND,
+      CardZone.DRAW_PILE,
+      CardZone.DISCARD_PILE,
+      CardZone.EXHAUST_PILE,
+      CardZone.REMOVED,
+      CardZone.LIMBO,
+    ];
+
+    for (const zone of zones) {
+      const zoneList = this.character.getCardsInZone(zone);
+      const idx = zoneList.indexOf(this.card);
+      if (idx !== -1) {
+        zoneList.splice(idx, 1);
+        break;
+      }
+    }
+
+    this.card.zone = CardZone.REMOVED;
+    for (const comp of this.card.components) {
+      comp.detach(ctx);
+    }
+
+    ctx.event_bus.publish({
+      type: 'card_removed',
+      card: this.card,
+      character: this.character,
+    });
+
+    ctx.log(`  🚫 ${this.character.name} 永久移除 ${this.card.name}`);
+  }
+}
+
 // ── Power ───────────────────────────────────────────────
 
 export class ApplyPowerAction extends GameAction {

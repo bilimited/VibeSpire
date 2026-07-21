@@ -5,8 +5,7 @@ import { getNeighbors, MapNodeType } from '../map/types';
 import { createEdgesGraphic } from './components/map/MapEdgeRenderer';
 import { MapNodeContainer } from './components/map/MapNodeContainer';
 import { SlotType } from '../items/definitions';
-import type { SerializedInventory } from '../run/state';
-import type { ItemRegistry } from '../items/registry';
+import type { InventorySlots } from '../items/inventory_slots';
 
 import type { GameMap, MapChapter } from '../map/types';
 
@@ -84,8 +83,7 @@ export class MapScene {
   private partyInfo: PartyInfo | null = null;
 
   // Inventory (equipment management data — UI handled separately)
-  private itemRegistry: ItemRegistry | null = null;
-  private serializedInventory: SerializedInventory | null = null;
+  private inventory: InventorySlots | null = null;
   private mapInventoryCallbacks: MapInventoryCallbacks | null = null;
 
   /** Fired when the player clicks a reachable node to move there. */
@@ -125,12 +123,10 @@ export class MapScene {
 
   /** Provide the data needed for map-level inventory operations. */
   setInventoryContext(
-    itemRegistry: ItemRegistry,
-    serializedInventory: SerializedInventory,
+    inventory: InventorySlots,
     callbacks: MapInventoryCallbacks,
   ): void {
-    this.itemRegistry = itemRegistry;
-    this.serializedInventory = serializedInventory;
+    this.inventory = inventory;
     this.mapInventoryCallbacks = callbacks;
     this.updateInventoryBadge();
   }
@@ -138,7 +134,7 @@ export class MapScene {
   /** Update inventory badge — trigger re-render of consumable panel. */
   updateInventoryBadge(): void {
     // Consumers may have changed; rebuild HUD to show updated items.
-    if (this.serializedInventory && this.itemRegistry) {
+    if (this.inventory) {
       this.refresh();
     }
   }
@@ -218,7 +214,7 @@ export class MapScene {
     }
 
     // ── Consumable inventory ──
-    if (this.serializedInventory && this.itemRegistry && this.mapInventoryCallbacks) {
+    if (this.inventory && this.mapInventoryCallbacks) {
       this.renderConsumablePanel();
     }
   }
@@ -300,17 +296,16 @@ export class MapScene {
   // ═══════════════════════════════════════════════════════════
 
   private renderConsumablePanel(): void {
-    const inv = this.serializedInventory!;
-    const registry = this.itemRegistry!;
+    const inv = this.inventory!;
     const callbacks = this.mapInventoryCallbacks!;
 
     // Collect consumable items from bag
-    const consumables: Array<{ uid: string; name: string; itemId: string }> = [];
+    const consumables: Array<{ uid: string; name: string }> = [];
     for (const slot of inv.items) {
       if (!slot) continue;
-      const def = registry.get(slot.itemId);
+      const def = slot.definition;
       if (def && def.isConsumable) {
-        consumables.push({ uid: slot.uid, name: def.name, itemId: slot.itemId });
+        consumables.push({ uid: slot.uid, name: def.name });
       }
     }
 

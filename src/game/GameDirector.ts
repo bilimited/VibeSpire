@@ -19,14 +19,10 @@ import { createDefaultMap } from '../map/defaults';
 import { MapNodeType } from '../map/types';
 import type { GameMap, MapNode } from '../map/types';
 
-import { RunState, PlayerCharacter } from '../run/state';
-import type { DeckEntry, SerializedItem } from '../run/state';
 import { Random } from '../core/random';
 import type { CardRegistry } from '../data/cards/registry';
-import type { CompanionRegistry } from '../data/companions/registry';
-import { generateUid } from '../items/instance';
 import { SlotType } from '../items/definitions';
-import { UseItemAction, EquipItemAction, UnequipItemAction } from '../items/actions';
+import { AddItemAction, UseItemAction, EquipItemAction, UnequipItemAction } from '../items/actions';
 
 import type { PixiApp } from '../ui/PixiApp';
 import type { BattleScene as BattleSceneT } from '../ui/BattleScene';
@@ -40,8 +36,7 @@ import type { GameContext } from '../core/context';
  *   map exploration → battle / encounter → map (repeat)
  *
  * Responsibilities:
- * - Owns RunState (serialization layer for save/load)
- * - Owns persistent GameContext (Player, Companions, Powers, Cards live here)
+ * - Owns persistent GameContext (the runtime source of truth for the run)
  * - Owns persistent BattleEngine (reused across battles)
  * - Owns GameMap (chapter / node graph state)
  * - Owns BattleFactory (creates run context, spawns enemies)
@@ -54,10 +49,8 @@ export class GameDirector {
   private pixiApp: PixiApp;
 
   // Owned state (all initialized in start())
-  private runState!: RunState;
   private gameMap!: GameMap;
   private cardRegistry!: CardRegistry;
-  private companionRegistry!: CompanionRegistry;
   private itemRegistry!: ItemRegistry;
   private battleFactory!: BattleFactory;
   private chapterPools!: Map<string, EnemyPool>;
@@ -85,9 +78,9 @@ export class GameDirector {
     // ── 1. Create registries ──
     this.cardRegistry = createCardRegistry();
     const enemyRegistry = createEnemyRegistry();
-    this.companionRegistry = createCompanionRegistry();
+    const companionRegistry = createCompanionRegistry();
     this.itemRegistry = createItemRegistry();
-    this.battleFactory = new BattleFactory(enemyRegistry, this.companionRegistry, this.itemRegistry, this.cardRegistry);
+    this.battleFactory = new BattleFactory(enemyRegistry, companionRegistry, this.cardRegistry);
     this.encounterRegistry = createEncounterRegistry();
     this.commandInterpreter = new CommandInterpreter<EncounterOutcome, CommandContext>(gameCommandHandlers);
 
@@ -95,43 +88,28 @@ export class GameDirector {
     this.chapterPools = new Map();
     this.chapterPools.set('chapter_1', createChapter1EnemyPool());
 
-    // ── 2. Create RunState (initial deck + HP) ──
-    const initialDeck: DeckEntry[] = [
+    // ── 2. Create the persistent GameContext (the only runtime state) ──
+    const initialCardIds = [
       'strike', 'strike', 'strike', 'strike',
       'defend', 'defend', 'defend', 'defend',
-    ].map((cardId) => ({ cardId, upgraded: false }));
-
-    this.runState = new RunState({
-      character: PlayerCharacter.IRONCLAD,
-      deck: initialDeck,
-      playerState: { currentHp: 72, maxHp: 72 },
-    });
-
-    // ── 2a. Give initial equipment ──
-    this.grantInitialEquipment();
-
-    // ── 3. Create persistent GameContext (once per run) ──
+    ];
     const runConfig: RunInitConfig = {
       playerName: '铁甲战士',
-      playerHp: this.runState.currentHp,
-      playerMaxHp: this.runState.maxHp,
-      deck: this.runState.getDeckDefinitions(this.cardRegistry),
+      playerHp: 72,
+      playerMaxHp: 72,
+      gold: 99,
+      deck: initialCardIds.map((cardId) => {
+        const definition = this.cardRegistry.get(cardId);
+        if (!definition) throw new Error(`Initial card '${cardId}' is not registered`);
+        return definition;
+      }),
       companionIds: ['war_wolf'],
-      companionInitialStates: this.runState.companionStates,
-      inventory: this.runState.inventory,
     };
     this.persistentCtx = this.battleFactory.createRunContext(runConfig);
     this.persistentEngine = new BattleEngine(this.persistentCtx);
 
-    // ── 3a. Seed companion states in RunState from factory defaults ──
-    for (const comp of this.persistentCtx.companions) {
-      if (comp.id && !this.runState.companionStates.has(comp.id)) {
-        this.runState.companionStates.set(comp.id, {
-          currentHp: comp.hp,
-          maxHp: comp.maxHp,
-        });
-      }
-    }
+    // ── 3a. Grant starting equipment directly to the runtime context ──
+    this.grantInitialEquipment(this.persistentCtx);
 
     // ── 4. Create game map ──
     this.gameMap = createDefaultMap();
@@ -168,40 +146,26 @@ export class GameDirector {
   // Initial equipment
   // ═══════════════════════════════════════════════════════════
 
-  /** Grant starting equipment to the player's RunState. */
-  private grantInitialEquipment(): void {
-    // Pre-equip iron sword in weapon slot
-    this.runState.inventory.weapon = {
-      itemId: 'iron_sword',
-      uid: generateUid(),
-      stackCount: 1,
+  /** Grant starting equipment and consumables to the runtime context. */
+  private grantInitialEquipment(ctx: GameContext): void {
+    const grant = (itemId: string, equip: boolean = false): void => {
+      const item = this.itemRegistry.createInstance(itemId);
+      if (!item) throw new Error(`Initial item '${itemId}' is not registered`);
+
+      ctx.action_queue.push(new AddItemAction(ctx.player, item));
+      ctx.action_queue.runAll(ctx);
+
+      if (equip) {
+        ctx.action_queue.push(new EquipItemAction(ctx.player, item.uid));
+        ctx.action_queue.runAll(ctx);
+      }
     };
 
-    // Pre-equip leather armor in equipment slot
-    this.runState.inventory.equipment = {
-      itemId: 'leather_armor',
-      uid: generateUid(),
-      stackCount: 1,
-    };
-
-    // 2× health potions in bag (separate slots, one each)
-    this.runState.inventory.items[0] = {
-      itemId: 'health_potion',
-      uid: generateUid(),
-      stackCount: 1,
-    };
-    this.runState.inventory.items[1] = {
-      itemId: 'health_potion',
-      uid: generateUid(),
-      stackCount: 1,
-    };
-
-    // 1× block potion in bag
-    this.runState.inventory.items[2] = {
-      itemId: 'block_potion',
-      uid: generateUid(),
-      stackCount: 1,
-    };
+    grant('iron_sword', true);
+    grant('leather_armor', true);
+    grant('health_potion');
+    grant('health_potion');
+    grant('block_potion');
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -215,8 +179,7 @@ export class GameDirector {
       onUseItem: (uid) => this.useMapItem(uid),
     };
     this.mapScene.setInventoryContext(
-      this.itemRegistry,
-      this.runState.inventory,
+      this.persistentCtx!.player.inventory,
       this.mapInventoryCallbacks,
     );
   }
@@ -234,8 +197,7 @@ export class GameDirector {
     ctx.action_queue.push(new EquipItemAction(ctx.player, uid));
     ctx.action_queue.runAll(ctx);
 
-    // Sync serialized state back to RunState
-    this.syncAndRefresh();
+    this.refreshMapState();
   }
 
   /**
@@ -250,7 +212,7 @@ export class GameDirector {
     ctx.action_queue.push(new UnequipItemAction(ctx.player, slot));
     ctx.action_queue.runAll(ctx);
 
-    this.syncAndRefresh();
+    this.refreshMapState();
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -321,11 +283,10 @@ export class GameDirector {
       this.battleEndHandler = null;
     }
 
-    // ── Sync RunState from persistent Player/Companions ──
-    this.runState.syncFromContext(this.persistentCtx);
-
     // ── Remove BattleScene ──
-    this.pixiApp.app.stage.removeChild(this.activeBattleScene.container);
+    // destroy() unregisters global listeners (keydown, log onEntry),
+    // destroys the Pixi subtree, and removes from the stage.
+    this.activeBattleScene.destroy();
     this.activeBattleScene = null;
 
     // Update map state
@@ -437,7 +398,7 @@ export class GameDirector {
       if (validChoices.length === 0) break;
 
       // Show stage and wait for player choice
-      const chosenId = await encounterScene.showStage(stage, validChoices, this.runState.gold);
+      const chosenId = await encounterScene.showStage(stage, validChoices, this.persistentCtx?.gold ?? 0);
       const chosen = validChoices.find((c) => c.id === chosenId);
       if (!chosen) break;
 
@@ -446,13 +407,9 @@ export class GameDirector {
 
       const result = this.commandInterpreter.run(chosen.outcomes, {
         ctx: this.persistentCtx,
-        runState: this.runState,
         cardRegistry: this.cardRegistry,
         itemRegistry: this.itemRegistry,
       });
-
-      // Sync RunState after all commands have executed
-      this.runState.syncFromContext(this.persistentCtx);
 
       // Handle flow control signals from the interpreter
       if (result.signal === 'jump') {
@@ -476,7 +433,7 @@ export class GameDirector {
 
     // Clean up EncounterScene
     if (this.activeEncounterScene) {
-      this.pixiApp.app.stage.removeChild(this.activeEncounterScene.container);
+      this.activeEncounterScene.destroy();
       this.activeEncounterScene = null;
     }
 
@@ -491,8 +448,8 @@ export class GameDirector {
 
   /** Evaluate conditions and filter which choices are available. */
   private filterEncounterChoices(choices: readonly EncounterChoice[]): EncounterChoice[] {
-    // Read HP from persistent Player if available, else RunState
-    const currentHp = this.persistentCtx ? this.persistentCtx.player.hp : this.runState.currentHp;
+    if (!this.persistentCtx) return [...choices];
+    const currentHp = this.persistentCtx.player.hp;
 
     return choices.filter((c) => {
       if (!c.condition || c.condition.type === ConditionType.ALWAYS) return true;
@@ -502,11 +459,13 @@ export class GameDirector {
         case ConditionType.HP_BELOW:
           return currentHp < (c.condition.value ?? 0);
         case ConditionType.GOLD_ABOVE:
-          return this.runState.gold >= (c.condition.value ?? 0);
+          return this.persistentCtx!.gold >= (c.condition.value ?? 0);
         case ConditionType.HAS_CARD:
-          return this.runState.deck.some((d) => d.cardId === c.condition!.cardId);
+          return this.persistentCtx!.player.getPersistentCards().some(
+            (card) => card.definition.cardId === c.condition!.cardId,
+          );
         case ConditionType.HAS_ITEM:
-          return this.runStateHasItem(c.condition!.itemId ?? '');
+          return this.contextHasItem(c.condition!.itemId ?? '');
         default:
           return true;
       }
@@ -557,13 +516,16 @@ export class GameDirector {
   // ═══════════════════════════════════════════════════════════
 
   /** Check if the player owns an item by itemId anywhere in inventory/equipment. */
-  private runStateHasItem(itemId: string): boolean {
-    const inv = this.runState.inventory;
-    const check = (s: SerializedItem | null) => s !== null && s.itemId === itemId;
-    if (check(inv.weapon)) return true;
-    if (check(inv.equipment)) return true;
-    if (check(inv.accessories[0]) || check(inv.accessories[1])) return true;
-    return inv.items.some(check);
+  private contextHasItem(itemId: string): boolean {
+    if (!this.persistentCtx) return false;
+    const inv = this.persistentCtx.player.inventory;
+    return [
+      inv.weapon,
+      inv.equipment,
+      inv.accessories[0],
+      inv.accessories[1],
+      ...inv.items,
+    ].some((item) => item?.definition.itemId === itemId);
   }
 
   /**
@@ -576,26 +538,17 @@ export class GameDirector {
 
     this.persistentEngine.useItem(itemUid);
 
-    // Sync serialized state and refresh map display
-    this.syncAndRefresh();
+    this.refreshMapState();
   }
 
   /**
-   * Sync RunState from persistent GameContext and refresh map HUD.
-   * Called after any map-level action that mutates the persistent Player.
-   *
-   * Important: syncFromContext() creates a new SerializedInventory object,
-   * so we must re-pass the reference to MapScene — otherwise it reads stale data.
+   * Refresh map UI after a map-level action mutates the persistent context.
    */
-  private syncAndRefresh(): void {
+  private refreshMapState(): void {
     if (!this.persistentCtx) return;
-    this.runState.syncFromContext(this.persistentCtx);
-    // Update party info BEFORE setInventoryContext, because
-    // setInventoryContext → updateInventoryBadge → refresh() reads partyInfo.
     this.refreshPartyDisplay();
     this.mapScene.setInventoryContext(
-      this.itemRegistry,
-      this.runState.inventory,
+      this.persistentCtx.player.inventory,
       this.mapInventoryCallbacks,
     );
   }
@@ -606,34 +559,17 @@ export class GameDirector {
 
   /** Push current party data to MapScene for HUD display. */
   private refreshPartyDisplay(): void {
-    // Read from persistent GameContext if available, fall back to RunState
-    const playerHp = this.persistentCtx
-      ? this.persistentCtx.player.hp
-      : this.runState.currentHp;
-    const playerMaxHp = this.persistentCtx
-      ? this.persistentCtx.player.maxHp
-      : this.runState.maxHp;
-
-    const playerPowers = this.persistentCtx
-      ? this.persistentCtx.player.powers.map((p) => ({ name: p.name, amount: p.amount }))
-      : [];
-
-    const companions = this.persistentCtx
-      ? this.persistentCtx.companions.map((c) => ({
-          name: c.name,
-          currentHp: c.hp,
-          maxHp: c.maxHp,
-          powers: c.powers.map((p) => ({ name: p.name, amount: p.amount })),
-        }))
-      : [...this.runState.companionStates.entries()].map(([id, state]) => {
-          const def = this.companionRegistry.get(id);
-          return {
-            name: def?.name ?? id,
-            currentHp: state.currentHp,
-            maxHp: state.maxHp,
-            powers: [] as Array<{ name: string; amount: number }>,
-          };
-        });
+    if (!this.persistentCtx) return;
+    const player = this.persistentCtx.player;
+    const playerHp = player.hp;
+    const playerMaxHp = player.maxHp;
+    const playerPowers = player.powers.map((p) => ({ name: p.name, amount: p.amount }));
+    const companions = this.persistentCtx.companions.map((c) => ({
+      name: c.name,
+      currentHp: c.hp,
+      maxHp: c.maxHp,
+      powers: c.powers.map((p) => ({ name: p.name, amount: p.amount })),
+    }));
 
     this.mapScene.setPartyInfo({
       player: {

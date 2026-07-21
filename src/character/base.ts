@@ -48,6 +48,23 @@ export abstract class Character {
     }
   }
 
+  /** Return every card owned by this character, regardless of current zone. */
+  getAllCards(): CardInstance[] {
+    return [
+      ...this.drawPile,
+      ...this.hand,
+      ...this.discardPile,
+      ...this.exhaustPile,
+      ...this.removedPile,
+      ...this.limbo,
+    ];
+  }
+
+  /** Cards that belong to the run and survive battle cleanup. */
+  getPersistentCards(): CardInstance[] {
+    return this.getAllCards().filter((card) => !card.battleScoped);
+  }
+
   /** Unified card movement. All card transfers should go through this method. */
   moveCard(card: CardInstance, fromZone: CardZone, toZone: CardZone): void {
     const fromList = this.getCardsInZone(fromZone);

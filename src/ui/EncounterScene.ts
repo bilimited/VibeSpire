@@ -54,6 +54,13 @@ export class EncounterScene {
   }
 
   /**
+   * Release all resources. Must be called before discarding this scene.
+   */
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+
+  /**
    * 显示一个遭遇阶段，等待玩家选择。
    * @returns 玩家所选选项的 ID
    */

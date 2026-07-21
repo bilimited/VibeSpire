@@ -80,6 +80,10 @@ export class BattleScene {
   // Interaction state
   private pendingCard: CardInstance | null = null;
 
+  // Lifecycle: saved references for teardown
+  private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
+  private unsubscribeLog: (() => void) | null = null;
+
   constructor() {
     this.container = new Container();
 
@@ -191,7 +195,7 @@ export class BattleScene {
 
     // Subscribe to log entries for dirty-flag-driven re-render
     this.battleLog.setContext(ctx);
-    ctx.log.onEntry(() => this.markDirty('log'));
+    this.unsubscribeLog = ctx.log.onEntry(() => this.markDirty('log'));
   }
 
   /** Must be called before any interaction. */
@@ -552,10 +556,34 @@ export class BattleScene {
     // Events have fired → dirty flags set → ticker refreshes.
   }
 
+  // ── Lifecycle ───────────────────────────────────────────
+
+  /**
+   * Release all global listeners and destroy the Pixi subtree.
+   * Must be called before discarding this scene to prevent
+   * memory leaks and duplicate event handling.
+   */
+  destroy(): void {
+    // Unregister keyboard listener
+    if (this.keydownHandler) {
+      window.removeEventListener('keydown', this.keydownHandler);
+      this.keydownHandler = null;
+    }
+
+    // Unsubscribe from game log
+    if (this.unsubscribeLog) {
+      this.unsubscribeLog();
+      this.unsubscribeLog = null;
+    }
+
+    // Destroy Pixi subtree (also removes children from memory)
+    this.container.destroy({ children: true });
+  }
+
   // ── Keyboard shortcuts ───────────────────────────────────
 
   private setupKeyboard(): void {
-    window.addEventListener('keydown', (e) => {
+    this.keydownHandler = (e: KeyboardEvent) => {
       if (!this.ctx || !this.engine) return;
 
       // Escape to cancel targeting or close modals
@@ -603,6 +631,8 @@ export class BattleScene {
           }
         }
       }
-    });
+    };
+
+    window.addEventListener('keydown', this.keydownHandler);
   }
 }

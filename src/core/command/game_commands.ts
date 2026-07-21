@@ -13,12 +13,11 @@
 
 import { OutcomeType } from '../../data/encounters/definitions';
 import type { EncounterOutcome } from '../../data/encounters/definitions';
-import type { CommandHandlerFn, FlowSignal } from './types';
+import type { CommandHandlerFn } from './types';
 import type { GameContext } from '../context';
-import type { RunState } from '../../run/state';
 import type { CardRegistry } from '../../data/cards/registry';
 import type { ItemRegistry } from '../../data/items';
-import { HealAction, LoseHpAction, ChangeMaxHpAction, AddCardAction } from '../../actions';
+import { HealAction, LoseHpAction, ChangeMaxHpAction, AddCardAction, PurgeCardAction } from '../../actions';
 import { AddItemAction, RemoveItemAction } from '../../items/actions';
 import { CardZone } from '../../card/enums';
 import { CardInstance } from '../../card/instance';
@@ -31,7 +30,6 @@ import { ItemInstance, generateUid } from '../../items/instance';
 /** Dependencies injected into each game command handler. */
 export interface CommandContext {
   ctx: GameContext;
-  runState: RunState;
   cardRegistry: CardRegistry;
   itemRegistry: ItemRegistry;
 }
@@ -74,56 +72,38 @@ export const gameCommandHandlers: Record<OutcomeType, GameCommandHandler> = {
     return 'continue';
   },
 
-  // ── Gold commands (direct RunState mutation — gold is meta-currency) ──
+  // ── Gold commands ──
 
-  [OutcomeType.GAIN_GOLD]: (o, { runState }) => {
-    runState.modifyGold(o.value ?? 0);
+  [OutcomeType.GAIN_GOLD]: (o, { ctx }) => {
+    ctx.gold += o.value ?? 0;
     return 'continue';
   },
 
-  [OutcomeType.LOSE_GOLD]: (o, { runState }) => {
-    runState.modifyGold(-(o.value ?? 0));
+  [OutcomeType.LOSE_GOLD]: (o, { ctx }) => {
+    ctx.gold = Math.max(0, ctx.gold - (o.value ?? 0));
     return 'continue';
   },
 
   // ── Card commands ──
 
-  [OutcomeType.GAIN_CARD]: (o, { ctx, runState, cardRegistry }) => {
+  [OutcomeType.GAIN_CARD]: (o, { ctx, cardRegistry }) => {
     if (!o.cardId) return 'continue';
     const cardDef = cardRegistry.get(o.cardId);
     if (!cardDef) return 'continue';
     const card = new CardInstance(cardDef);
     ctx.action_queue.push(new AddCardAction(card, ctx.player, CardZone.DRAW_PILE));
     ctx.action_queue.runAll(ctx);
-    runState.addCard(o.cardId, o.upgraded ?? false);
     return 'continue';
   },
 
-  [OutcomeType.REMOVE_CARD]: (o, { ctx, runState }) => {
+  [OutcomeType.REMOVE_CARD]: (o, { ctx }) => {
     if (!o.cardId) return 'continue';
-    const player = ctx.player;
-    const zones = [
-      player.drawPile,
-      player.hand,
-      player.discardPile,
-      player.exhaustPile,
-      player.limbo,
-      player.removedPile,
-    ];
-    for (const zone of zones) {
-      const idx = zone.findIndex((c) => c.definition.cardId === o.cardId);
-      if (idx !== -1) {
-        zone.splice(idx, 1);
-        break;
-      }
-    }
-    runState.removeCard(o.cardId);
-    return 'continue';
-  },
-
-  [OutcomeType.UPGRADE_CARD]: (o, { runState }) => {
-    if (o.cardId) {
-      runState.upgradeCard(o.cardId);
+    const card = ctx.player.getPersistentCards().find(
+      (candidate) => candidate.definition.cardId === o.cardId,
+    );
+    if (card) {
+      ctx.action_queue.push(new PurgeCardAction(card, ctx.player));
+      ctx.action_queue.runAll(ctx);
     }
     return 'continue';
   },

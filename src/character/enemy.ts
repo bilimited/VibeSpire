@@ -52,7 +52,7 @@ export class Enemy extends Character {
   currentIntent: IntentDef | null = null;
   nextIntent: IntentDef | null = null;
 
-  constructor(
+  constructor( 
     name: string,
     hp: number,
     maxHp: number,

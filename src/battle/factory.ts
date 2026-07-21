@@ -4,7 +4,7 @@ import { ActionQueue } from '../core/action_queue';
 import { EventBus } from '../core/event_bus';
 import { Random } from '../core/random';
 import { createGameLogger } from '../core/logger';
-import { AddCardAction, ApplyPowerAction } from '../actions';
+import { AddCardAction } from '../actions';
 import { CardZone } from '../card/enums';
 import { CardInstance } from '../card/instance';
 import { PowerRemoveReason } from '../power/base';
@@ -13,10 +13,7 @@ import type { EnemyRegistry } from '../data/enemies/registry';
 import type { CompanionRegistry } from '../data/companions/registry';
 import type { CardRegistry } from '../data/cards/registry';
 import type { GameContext } from '../core/context';
-import type { UnitState, SerializedInventory } from '../run/state';
-import { ItemInstance, EquippableItemInstance } from '../items/instance';
-import type { ItemRegistry } from '../items/registry';
-import { setSlotItem, getEquippedItems } from '../items/inventory_slots';
+import { getEquippedItems } from '../items/inventory_slots';
 
 /**
  * Configuration for creating a new run's persistent GameContext.
@@ -26,10 +23,9 @@ export interface RunInitConfig {
   playerName: string;
   playerHp: number;
   playerMaxHp: number;
+  gold?: number;
   deck: readonly CardDefinition[];
   companionIds?: readonly string[];
-  companionInitialStates?: ReadonlyMap<string, UnitState>;
-  inventory?: SerializedInventory;
   seed?: number;
 }
 
@@ -54,18 +50,15 @@ export interface BattleEncounterConfig {
 export class BattleFactory {
   private enemyRegistry: EnemyRegistry;
   private companionRegistry: CompanionRegistry;
-  private itemRegistry: ItemRegistry | null = null;
   private cardRegistry: CardRegistry | null = null;
 
   constructor(
     enemyRegistry: EnemyRegistry,
     companionRegistry: CompanionRegistry,
-    itemRegistry?: ItemRegistry,
     cardRegistry?: CardRegistry,
   ) {
     this.enemyRegistry = enemyRegistry;
     this.companionRegistry = companionRegistry;
-    this.itemRegistry = itemRegistry ?? null;
     this.cardRegistry = cardRegistry ?? null;
   }
 
@@ -73,7 +66,7 @@ export class BattleFactory {
 
   /** Create the persistent GameContext for a new run. Call once. */
   createRunContext(config: RunInitConfig): GameContext {
-    const { playerName, playerHp, playerMaxHp, deck, companionIds, companionInitialStates, seed } = config;
+    const { playerName, playerHp, playerMaxHp, gold, deck, companionIds, seed } = config;
 
     // ── Player ──
     const player = new Player(playerName, playerHp, playerMaxHp, 'player');
@@ -85,34 +78,19 @@ export class BattleFactory {
       return companion;
     });
 
-    // Apply persisted companion HP overrides (cross-battle state)
-    if (companionInitialStates) {
-      for (const comp of companions) {
-        const state = companionInitialStates.get(comp.id);
-        if (state) {
-          comp.hp = state.currentHp;
-          comp.maxHp = state.maxHp;
-        }
-      }
-    }
-
     // ── Assemble GameContext ──
     const battleState = new BattleState();
     const ctx: GameContext = {
       player,
       companions,
       enemies: [],
+      gold: gold ?? 0,
       action_queue: new ActionQueue(),
       event_bus: new EventBus(),
       random: new Random(seed ?? 42),
       battle_state: battleState,
       log: createGameLogger(() => battleState.turnNumber),
     };
-
-    // ── Deserialize inventory → equip items, apply powers ──
-    if (config.inventory && this.itemRegistry) {
-      this.deserializeInventory(player, config.inventory, ctx);
-    }
 
     // ── Deck: instantiate cards into draw pile ──
     for (const def of deck) {
@@ -221,68 +199,4 @@ export class BattleFactory {
     }
   }
 
-  // ── Private helpers ─────────────────────────────────────
-
-  /** Deserialize inventory, equip items, and apply their Powers. */
-  private deserializeInventory(
-    player: Player,
-    serialized: SerializedInventory,
-    ctx: GameContext,
-  ): void {
-    if (!this.itemRegistry) return;
-
-    // Weapon
-    if (serialized.weapon) {
-      const inst = this.itemRegistry.createInstance(serialized.weapon.itemId, serialized.weapon.uid);
-      if (inst instanceof EquippableItemInstance) {
-        inst.stackCount = serialized.weapon.stackCount;
-        setSlotItem(player.inventory, inst.definition.slotType!, inst);
-        const power = inst.createPower();
-        if (power) {
-          new ApplyPowerAction(player, power).execute(ctx);
-        }
-      }
-    }
-
-    // Equipment
-    if (serialized.equipment) {
-      const inst = this.itemRegistry.createInstance(serialized.equipment.itemId, serialized.equipment.uid);
-      if (inst instanceof EquippableItemInstance) {
-        inst.stackCount = serialized.equipment.stackCount;
-        setSlotItem(player.inventory, inst.definition.slotType!, inst);
-        const power = inst.createPower();
-        if (power) {
-          new ApplyPowerAction(player, power).execute(ctx);
-        }
-      }
-    }
-
-    // Accessories
-    for (let i = 0; i < 2; i++) {
-      const ser = serialized.accessories[i];
-      if (ser) {
-        const inst = this.itemRegistry.createInstance(ser.itemId, ser.uid);
-        if (inst instanceof EquippableItemInstance) {
-          inst.stackCount = ser.stackCount;
-          setSlotItem(player.inventory, inst.definition.slotType!, inst);
-          const power = inst.createPower();
-          if (power) {
-            new ApplyPowerAction(player, power).execute(ctx);
-          }
-        }
-      }
-    }
-
-    // Bag items
-    for (let i = 0; i < 4; i++) {
-      const ser = serialized.items[i];
-      if (ser) {
-        const inst = this.itemRegistry.createInstance(ser.itemId, ser.uid);
-        if (inst) {
-          inst.stackCount = ser.stackCount;
-          player.inventory.items[i] = inst;
-        }
-      }
-    }
-  }
 }

@@ -11,6 +11,7 @@ export interface GameContext {
   player: Player;
   companions: Companion[];
   enemies: Enemy[];
+  gold: number;
   action_queue: ActionQueue;
   event_bus: EventBus;
   random: Random;

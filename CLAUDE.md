@@ -35,7 +35,8 @@ Known architectural gaps and recommended follow-up work are tracked in
 ```text
 MapScene <--------> GameDirector <--------> EncounterScene / BattleScene
                          |
-              RunState + persistent GameContext
+              persistent GameContext
+               (runtime source of truth)
                          |
                     BattleEngine
                          |
@@ -61,10 +62,12 @@ It initializes registries and run state, owns the persistent `GameContext` and
 3. `cleanupBattle()` removes enemies, queued work, battle-scoped powers/cards,
    and transient combat state.
 
-`src/run/state.ts` contains serializable run data. At present it mirrors runtime
-HP, companion state, and inventory while also owning deck metadata and gold.
-Call `syncFromContext(ctx)` after map-level runtime mutations and battle cleanup.
-Do not assume it synchronizes deck or gold.
+The persistent `GameContext` is the only runtime source of truth for HP, gold,
+companions, cards, powers, and inventory. A player's permanent deck is the set
+of non-`battleScoped` cards across all card zones; do not add a second deck list.
+`GameMap` separately owns map traversal state. Save/load is not implemented; a
+future save DTO must be generated from these runtime objects at the boundary and
+must not participate in gameplay mutations.
 
 ### Runtime context
 
@@ -75,6 +78,7 @@ interface GameContext {
   player: Player;
   companions: Companion[];
   enemies: Enemy[];
+  gold: number;
   action_queue: ActionQueue;
   event_bus: EventBus;
   random: Random;
@@ -134,6 +138,7 @@ resolved through the battle prompt handler.
 ### Cards, powers, and items
 
 - `CardDefinition` is shared template data; `CardInstance` holds runtime state.
+- Card upgrades are not implemented; do not add upgrade metadata to card data.
 - `CardEffect.execute()` should enqueue actions through its `EffectContext`.
 - `CardComponent` provides event-driven behavior attached to one card instance.
 - `Power` modifies numeric/rule hooks and can react to global game events.
@@ -186,7 +191,6 @@ global DOM listener added by a scene/component must have a matching teardown.
 | Path | Responsibility |
 | --- | --- |
 | `src/game/GameDirector.ts` | Bootstrap and map/encounter/battle coordination |
-| `src/run/state.ts` | Serializable cross-battle state |
 | `src/battle/engine.ts` | Turn flow, targeting, prompts, victory/defeat |
 | `src/battle/factory.ts` | Persistent context and per-battle lifecycle |
 | `src/core/context.ts` | Runtime dependency contract |
