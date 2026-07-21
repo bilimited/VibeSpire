@@ -21,7 +21,7 @@ export class BattleSession {
     private readonly stage: Container,
     private readonly ctx: GameContext,
     private readonly engine: BattleEngine,
-    private readonly factory: BattleFactory,
+    private readonly factory: BattleFactory, 
   ) {}
 
   get isActive(): boolean {

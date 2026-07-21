@@ -71,16 +71,20 @@ The application layer under `src/game` is split by lifecycle responsibility:
 
 `src/battle/factory.ts` controls the runtime lifecycle:
 
-1. `createRunContext()` creates the persistent player, companions, cards,
+1. `createRunContext()` creates the persistent player, companions, deck,
    inventory, queue, event bus, random source, and logger once per run.
-2. `prepareBattle()` resets battle state, spawns enemies, collects persistent
-   cards, and adds fresh equipment-bound cards.
-3. `cleanupBattle()` removes enemies, queued work, battle-scoped powers/cards,
-   and transient combat state.
+2. `prepareBattle()` resets battle state, spawns enemies, copies every card in
+   `Player.deck` into the battle draw pile, and adds fresh equipment-bound cards.
+3. `cleanupBattle()` removes enemies, queued work, battle-scoped powers, every
+   battle card instance, and transient combat state.
 
 The persistent `GameContext` is the only runtime source of truth for HP, gold,
-companions, cards, powers, and inventory. A player's permanent deck is the set
-of non-`battleScoped` cards across all card zones; do not add a second deck list.
+companions, cards, powers, and inventory. `Player.deck` is the only permanent
+deck. Its `CardInstance` objects never enter draw, hand, discard, exhaust,
+limbo, or removed zones and never subscribe card components to battle events.
+Battle card zones contain independent copies created at battle start and are
+fully emptied at battle end. Combat code must never add, remove, or move a
+`Player.deck` instance; permanent deck changes use the dedicated deck actions.
 `GameMap` separately owns map traversal state. Save/load is not implemented; a
 future save DTO must be generated from these runtime objects at the boundary and
 must not participate in gameplay mutations.
@@ -153,13 +157,19 @@ resolved through the battle prompt handler.
 
 ### Cards, powers, and items
 
-- `CardDefinition` is shared template data; `CardInstance` holds runtime state.
+- `CardDefinition` is shared immutable template data; `CardInstance` holds
+  mutable runtime state. Card definitions clone their effects and components for
+  each instance. `CardInstance.createBattleCopy()` creates fresh effects,
+  components, counters, temporary modifiers, ownership, and zone state while
+  carrying permanent card properties into combat.
 - Card upgrades are not implemented; do not add upgrade metadata to card data.
 - `CardEffect.execute()` should enqueue actions through its `EffectContext`.
 - `CardComponent` provides event-driven behavior attached to one card instance.
 - `Power` modifies numeric/rule hooks and can react to global game events.
-- `BattleScopedPower` and cards with `battleScoped = true` are removed after a
-  battle. `EquipmentPower` persists while its source equipment remains equipped.
+- Every card in a battle zone is battle-scoped by ownership and is discarded
+  after battle, including copies of permanent deck cards and generated status
+  cards. `BattleScopedPower` is removed after battle; `EquipmentPower` and other
+  non-battle-scoped Powers can persist across battles.
 - Item definitions and instances follow the same definition/runtime split.
 
 Power category and lifetime are separate concepts. Use `PowerCategory` for

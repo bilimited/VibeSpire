@@ -1,6 +1,7 @@
 import { CardZone, CardType } from './card/enums';
 import type { GameContext } from './core/context';
 import type { Character } from './character/base';
+import type { Player } from './character/player';
 import type { CardInstance } from './card/instance';
 import { createContinuePrompt, type PlayerPrompt, type ChoiceResult } from './core/prompt';
 import type { Power } from './power/base';
@@ -314,49 +315,6 @@ export class RemoveCardAction extends GameAction {
   }
 }
 
-/** Permanently remove a card from the run instead of only from this battle. */
-export class PurgeCardAction extends GameAction {
-  constructor(
-    public card: CardInstance,
-    public character: Character,
-  ) {
-    super();
-  }
-
-  execute(ctx: GameContext): void {
-    const zones = [
-      CardZone.HAND,
-      CardZone.DRAW_PILE,
-      CardZone.DISCARD_PILE,
-      CardZone.EXHAUST_PILE,
-      CardZone.REMOVED,
-      CardZone.LIMBO,
-    ];
-
-    for (const zone of zones) {
-      const zoneList = this.character.getCardsInZone(zone);
-      const idx = zoneList.indexOf(this.card);
-      if (idx !== -1) {
-        zoneList.splice(idx, 1);
-        break;
-      }
-    }
-
-    this.card.zone = CardZone.REMOVED;
-    for (const comp of this.card.components) {
-      comp.detach(ctx);
-    }
-
-    ctx.event_bus.publish({
-      type: 'card_removed',
-      card: this.card,
-      character: this.character,
-    });
-
-    ctx.log(`  🚫 ${this.character.name} 永久移除 ${this.card.name}`);
-  }
-}
-
 // ── Power ───────────────────────────────────────────────
 
 export class ApplyPowerAction extends GameAction {
@@ -546,7 +504,52 @@ export class ChangeMaxHpAction extends GameAction {
   }
 }
 
-// ── Add Card ────────────────────────────────────────────
+// ── Persistent Deck ─────────────────────────────────────
+
+export class AddCardToDeckAction extends GameAction {
+  constructor(
+    public card: CardInstance,
+    public player: Player,
+  ) {
+    super();
+  }
+
+  execute(ctx: GameContext): void {
+    this.player.addCardToDeck(this.card);
+
+    ctx.event_bus.publish({
+      type: 'card_added',
+      card: this.card,
+      character: this.player,
+      destinationZone: CardZone.DECK,
+    });
+
+    ctx.log(`  🀄 ${this.card.name} 被加入到 ${this.player.name} 的牌组`);
+  }
+}
+
+export class RemoveCardFromDeckAction extends GameAction {
+  constructor(
+    public card: CardInstance,
+    public player: Player,
+  ) {
+    super();
+  }
+
+  execute(ctx: GameContext): void {
+    if (!this.player.removeCardFromDeck(this.card)) return;
+
+    ctx.event_bus.publish({
+      type: 'card_removed',
+      card: this.card,
+      character: this.player,
+    });
+
+    ctx.log(`  🚫 ${this.player.name} 从牌组中永久移除 ${this.card.name}`);
+  }
+}
+
+// ── Battle Cards ────────────────────────────────────────
 
 export class AddCardAction extends GameAction {
   constructor(
@@ -558,6 +561,9 @@ export class AddCardAction extends GameAction {
   }
 
   execute(ctx: GameContext): void { 
+    if (this.destinationZone === CardZone.DECK) {
+      throw new Error('Use AddCardToDeckAction for persistent deck changes');
+    }
     this.card.owner = this.character;
     this.card.zone = this.destinationZone;
     const zoneList = this.character.getCardsInZone(this.destinationZone);
@@ -584,6 +590,7 @@ export class AddCardAction extends GameAction {
 
 function zoneLabel(zone: CardZone): string {
   switch (zone) {
+    case CardZone.DECK: return '牌组';
     case CardZone.HAND: return '手牌';
     case CardZone.DRAW_PILE: return '抽牌堆';
     case CardZone.DISCARD_PILE: return '弃牌堆';

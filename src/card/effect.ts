@@ -33,6 +33,7 @@ export abstract class CardEffect {
   }
 
   abstract execute(ec: EffectContext): void;
+  abstract clone(): CardEffect;
 }
 
 // ── Concrete Effects ────────────────────────────────────
@@ -52,6 +53,10 @@ export class DamageEffect extends CardEffect {
       );
     }
   }
+
+  clone(): DamageEffect {
+    return new DamageEffect(this.amount, this.condition);
+  }
 }
 
 export class GainBlockEffect extends CardEffect {
@@ -64,6 +69,10 @@ export class GainBlockEffect extends CardEffect {
 
   execute(ec: EffectContext): void {
     ec.ctx.action_queue.push(new GainBlockAction(ec.source, this.amount));
+  }
+
+  clone(): GainBlockEffect {
+    return new GainBlockEffect(this.amount, this.condition);
   }
 }
 
@@ -79,6 +88,10 @@ export class DrawCardsEffect extends CardEffect {
     ec.ctx.action_queue.push(
       new DrawCardsAction(ec.source, this.count),
     );
+  }
+
+  clone(): DrawCardsEffect {
+    return new DrawCardsEffect(this.count, this.condition);
   }
 }
 
@@ -100,6 +113,10 @@ export class ApplyPowerEffect extends CardEffect {
       );
     }
   }
+
+  clone(): ApplyPowerEffect {
+    return new ApplyPowerEffect(this.powerFactory, this.condition);
+  }
 }
 
 export class GainEnergyEffect extends CardEffect {
@@ -114,6 +131,10 @@ export class GainEnergyEffect extends CardEffect {
     ec.ctx.action_queue.push(
       new GainEnergyAction(ec.source, this.amount),
     );
+  }
+
+  clone(): GainEnergyEffect {
+    return new GainEnergyEffect(this.amount, this.condition);
   }
 }
 
@@ -130,6 +151,10 @@ export class LoseHpEffect extends CardEffect {
       new LoseHpAction(ec.source, this.amount),
     );
   }
+
+  clone(): LoseHpEffect {
+    return new LoseHpEffect(this.amount, this.condition);
+  }
 }
 
 export class HealEffect extends CardEffect {
@@ -144,6 +169,10 @@ export class HealEffect extends CardEffect {
     ec.ctx.action_queue.push(
       new HealAction(ec.source, this.amount),
     );
+  }
+
+  clone(): HealEffect {
+    return new HealEffect(this.amount, this.condition);
   }
 }
 
@@ -210,6 +239,15 @@ export class ChooseFromHandEffect extends CardEffect {
 
     ec.ctx.action_queue.push(new PendingChoiceAction(prompt, onChosen));
   }
+
+  clone(): ChooseFromHandEffect {
+    return new ChooseFromHandEffect(
+      this.count,
+      this.cardAction,
+      this.afterFn ?? undefined,
+      this.condition ?? undefined,
+    );
+  }
 }
 
 // ── Repeat Effect ───────────────────────────────────────
@@ -245,5 +283,13 @@ export class RepeatDamageEffect extends CardEffect {
         );
       }
     }
+  }
+
+  clone(): RepeatDamageEffect {
+    return new RepeatDamageEffect(
+      this.timesFactory,
+      this.damagePerHit,
+      this.condition ?? undefined,
+    );
   }
 }

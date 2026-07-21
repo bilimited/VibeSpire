@@ -52,7 +52,7 @@ export class CardDefinition {
   }
 
   createEffects(): CardEffect[] {
-    return [...this.effects];
+    return this.effects.map(effect => effect.clone());
   }
 
   createComponents(): CardComponent[] {

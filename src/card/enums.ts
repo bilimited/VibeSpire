@@ -15,6 +15,7 @@ export enum TargetType {
 }
 
 export enum CardZone {
+  DECK = 'DECK',
   DRAW_PILE = 'DRAW_PILE',
   HAND = 'HAND',
   DISCARD_PILE = 'DISCARD_PILE',

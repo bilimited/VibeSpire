@@ -101,7 +101,7 @@ export class EncounterRunner {
         case ConditionType.GOLD_ABOVE:
           return this.ctx.gold >= (condition.value ?? 0);
         case ConditionType.HAS_CARD:
-          return this.ctx.player.getPersistentCards().some(
+          return this.ctx.player.deck.some(
             (card) => card.definition.cardId === condition.cardId,
           );
         case ConditionType.HAS_ITEM:

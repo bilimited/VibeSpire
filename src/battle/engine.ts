@@ -72,7 +72,7 @@ export class BattleEngine {
       character: this.ctx.player,
     });
 
-    // Shuffle draw pile (cards were collected by Player.prepareForBattle())
+    // Shuffle the isolated battle copies prepared by BattleFactory.
     this.ctx.player.drawPile = this.ctx.random.shuffle(this.ctx.player.drawPile);
 
     // Innate: move innate cards to the top of the draw pile so they are
@@ -85,7 +85,7 @@ export class BattleEngine {
     this.ctx.action_queue.runAll(this.ctx);
   }
 
-  /** End the current battle. Reset block/energy, keep Powers and cards. */
+  /** End the current battle. Factory cleanup discards battle cards separately. */
   endBattle(_outcome: 'victory' | 'defeat'): void {
     // Block and energy are reset in Character.cleanupAfterBattle() / Player.prepareForBattle()
     // which are called by BattleFactory.cleanupBattle() / prepareBattle().

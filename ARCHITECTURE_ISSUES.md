@@ -31,9 +31,10 @@
 
 1. `DamageAction`、格挡、Power hook 和死亡事件顺序；
 2. `PendingChoiceAction` 的暂停、恢复和插队顺序；
-3. `prepareBattle()` / `cleanupBattle()` 对持久及 battle-scoped 对象的处理；
+3. `prepareBattle()` 是否为牌组创建独立副本，以及 `cleanupBattle()` 是否清空
+   全部战斗牌并解除组件订阅；
 4. Encounter 命令的顺序、jump/exit 行为和状态同步；
-5. 永久卡牌跨区域查询、永久移除与 battle-scoped 清理；
+5. 牌组获得/永久移除不会修改战斗副本，战斗行为也不会反向污染牌组；
 6. 多场战斗后监听数量不增长。
 
 ## P2：CommandInterpreter 对未知命令静默跳过

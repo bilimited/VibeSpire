@@ -17,9 +17,14 @@ import type { CommandHandlerFn } from './types';
 import type { GameContext } from '../context';
 import type { CardRegistry } from '../../data/cards/registry';
 import type { ItemRegistry } from '../../data/items';
-import { HealAction, LoseHpAction, ChangeMaxHpAction, AddCardAction, PurgeCardAction } from '../../actions';
+import {
+  HealAction,
+  LoseHpAction,
+  ChangeMaxHpAction,
+  AddCardToDeckAction,
+  RemoveCardFromDeckAction,
+} from '../../actions';
 import { AddItemAction, RemoveItemAction } from '../../items/actions';
-import { CardZone } from '../../card/enums';
 import { CardInstance } from '../../card/instance';
 import { ItemInstance, generateUid } from '../../items/instance';
 
@@ -91,18 +96,18 @@ export const gameCommandHandlers: Record<OutcomeType, GameCommandHandler> = {
     const cardDef = cardRegistry.get(o.cardId);
     if (!cardDef) return 'continue';
     const card = new CardInstance(cardDef);
-    ctx.action_queue.push(new AddCardAction(card, ctx.player, CardZone.DRAW_PILE));
+    ctx.action_queue.push(new AddCardToDeckAction(card, ctx.player));
     ctx.action_queue.runAll(ctx);
     return 'continue';
   },
 
   [OutcomeType.REMOVE_CARD]: (o, { ctx }) => {
     if (!o.cardId) return 'continue';
-    const card = ctx.player.getPersistentCards().find(
+    const card = ctx.player.deck.find(
       (candidate) => candidate.definition.cardId === o.cardId,
     );
     if (card) {
-      ctx.action_queue.push(new PurgeCardAction(card, ctx.player));
+      ctx.action_queue.push(new RemoveCardFromDeckAction(card, ctx.player));
       ctx.action_queue.runAll(ctx);
     }
     return 'continue';

@@ -1,4 +1,5 @@
 import { Character } from './base';
+import type { CardInstance } from '../card/instance';
 import { CardZone } from '../card/enums';
 import type { GameContext } from '../core/context';
 import { createEmptyInventory } from '../items/inventory_slots';
@@ -11,6 +12,9 @@ export class Player extends Character {
   /** 物品栏与装备栏 */
   inventory: InventorySlots = createEmptyInventory();
 
+  /** Run-persistent cards. These instances never enter battle card zones. */
+  deck: CardInstance[] = [];
+
   constructor(name: string, hp: number, maxHp: number, id?: string) {
     super(name, hp, maxHp, id);
   }
@@ -21,28 +25,27 @@ export class Player extends Character {
     this.onTurnStart(ctx);
   }
 
-  /** Prepare for a new battle: reset block, refill energy, collect all cards back to draw pile. */
+  /** Prepare player resources for a new battle. */
   prepareForBattle(): void {
     super.prepareForBattle();
     this.energy = this.maxEnergy;
-    this.collectAllCardsToDrawPile();
   }
 
-  /** Collect all cards from every zone back into the draw pile. */
-  collectAllCardsToDrawPile(): void {
-    const allZones = [
-      this.hand,
-      this.discardPile,
-      this.exhaustPile,
-      this.limbo,
-      this.removedPile,
-    ];
-    for (const zone of allZones) {
-      while (zone.length > 0) {
-        const card = zone.pop()!;
-        card.zone = CardZone.DRAW_PILE;
-        this.drawPile.push(card);
-      }
-    }
+  addCardToDeck(card: CardInstance): void {
+    card.owner = this;
+    card.zone = CardZone.DECK;
+    this.deck.push(card);
+  }
+
+  removeCardFromDeck(card: CardInstance): boolean {
+    const index = this.deck.indexOf(card);
+    if (index === -1) return false;
+    this.deck.splice(index, 1);
+    card.owner = null;
+    return true;
+  }
+
+  createBattleDeck(): CardInstance[] {
+    return this.deck.map((card) => card.createBattleCopy());
   }
 }

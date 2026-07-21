@@ -60,11 +60,6 @@ export abstract class Character {
     ];
   }
 
-  /** Cards that belong to the run and survive battle cleanup. */
-  getPersistentCards(): CardInstance[] {
-    return this.getAllCards().filter((card) => !card.battleScoped);
-  }
-
   /** Unified card movement. All card transfers should go through this method. */
   moveCard(card: CardInstance, fromZone: CardZone, toZone: CardZone): void {
     const fromList = this.getCardsInZone(fromZone);
@@ -129,14 +124,9 @@ export abstract class Character {
     return this.getPowersByCategory(PowerCategory.BUFF);
   }
 
-  /**
-   * Remove all battle-scoped cards from every zone.
-   * Called at battle end to clean up equipment-bound cards,
-   * status/curse cards, and other temporary cards that should
-   * not persist across battles.
-   */
-  removeBattleScopedCards(): void {
-    const allZones: CardInstance[][] = [
+  /** Detach and discard every card instance owned by the current battle. */
+  clearBattleCards(ctx: GameContext): void {
+    const battleZones: CardInstance[][] = [
       this.drawPile,
       this.hand,
       this.discardPile,
@@ -144,13 +134,17 @@ export abstract class Character {
       this.limbo,
       this.removedPile,
     ];
-    for (const zone of allZones) {
-      for (let i = zone.length - 1; i >= 0; i--) {
-        const card = zone[i]!;
-        if (card.battleScoped) {
-          zone.splice(i, 1);
+    const cards = this.getAllCards();
+    for (const card of cards) {
+      for (const component of card.components) {
+        if (component.eventHandler) {
+          component.detach(ctx);
         }
       }
+      card.owner = null;
+    }
+    for (const zone of battleZones) {
+      zone.length = 0;
     }
   }
 

@@ -4,7 +4,7 @@ import { ActionQueue } from '../core/action_queue';
 import { EventBus } from '../core/event_bus';
 import { Random } from '../core/random';
 import { createGameLogger } from '../core/logger';
-import { AddCardAction } from '../actions';
+import { AddCardAction, AddCardToDeckAction } from '../actions';
 import { CardZone } from '../card/enums';
 import { CardInstance } from '../card/instance';
 import { PowerRemoveReason } from '../power/base';
@@ -92,10 +92,10 @@ export class BattleFactory {
       log: createGameLogger(() => battleState.turnNumber),
     };
 
-    // ── Deck: instantiate cards into draw pile ──
+    // ── Deck: instantiate run-persistent cards ──
     for (const def of deck) {
       const card = new CardInstance(def);
-      new AddCardAction(card, player, CardZone.DRAW_PILE).execute(ctx);
+      new AddCardToDeckAction(card, player).execute(ctx);
     }
 
     return ctx;
@@ -123,18 +123,22 @@ export class BattleFactory {
       ctx.random = new Random(seed);
     }
 
-    // ── Prepare player (collect cards, reset block/energy) ──
+    // ── Prepare player and create isolated battle card copies ──
+    ctx.player.clearBattleCards(ctx);
     ctx.player.prepareForBattle();
+    for (const card of ctx.player.createBattleDeck()) {
+      new AddCardAction(card, ctx.player, CardZone.DRAW_PILE).execute(ctx);
+    }
 
     // ── Prepare companions ──
     for (const comp of ctx.companions) {
+      comp.clearBattleCards(ctx);
       comp.prepareForBattle();
     }
 
-    // ── Equipment-bound cards (battle-scoped) ──
+    // ── Equipment-bound battle cards ──
     // Equipment grants fresh copies of bound cards at the start of
-    // each battle. These are marked battleScoped and removed in
-    // cleanupBattle() — they do not persist to future battles.
+    // each battle. All battle card instances are discarded in cleanupBattle().
     if (this.cardRegistry) {
       const equipped = getEquippedItems(ctx.player.inventory);
       for (const item of equipped) {
@@ -142,7 +146,6 @@ export class BattleFactory {
           const cardDef = this.cardRegistry.get(cardId);
           if (cardDef) {
             const card = new CardInstance(cardDef);
-            card.battleScoped = true;
             new AddCardAction(card, ctx.player, CardZone.DRAW_PILE).execute(ctx);
           }
         }
@@ -159,6 +162,7 @@ export class BattleFactory {
       for (const power of [...enemy.powers]) {
         enemy.removePower(power, ctx, PowerRemoveReason.DEATH);
       }
+      enemy.clearBattleCards(ctx);
     }
 
     // ── Clear enemies ──
@@ -183,13 +187,11 @@ export class BattleFactory {
       }
     }
 
-    // ── Remove battle-scoped cards ──
-    // Equipment-bound cards, status/curse cards, and other temporary
-    // cards marked battleScoped are removed — they will be re-added
-    // by the next prepareBattle() if the equipment is still equipped.
-    ctx.player.removeBattleScopedCards();
+    // ── Discard every battle card instance ──
+    // The persistent deck is independent and is never touched by combat cleanup.
+    ctx.player.clearBattleCards(ctx);
     for (const comp of ctx.companions) {
-      comp.removeBattleScopedCards();
+      comp.clearBattleCards(ctx);
     }
 
     // ── Clean up characters (reset block; keep persistent Powers) ──
