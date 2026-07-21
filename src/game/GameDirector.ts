@@ -54,7 +54,9 @@ export class GameDirector {
     this.wireMapInventory();
     this.refreshPartyDisplay();
 
-    this.pixiApp.app.ticker.add(() => this.battleSession.update());
+    this.pixiApp.app.ticker.add((ticker) => {
+      this.battleSession.update(ticker.deltaMS);
+    });
 
     console.log(
       '%c[VibeSpire] %cMap ready — Click nodes to explore',

@@ -14,7 +14,7 @@ export class BattleSession {
   private activeScene: BattleScene | null = null;
   private eventBridge: EventBridge | null = null;
   private battleEndHandler: ((event: AnyGameEvent) => void) | null = null;
-  private completionTimer: ReturnType<typeof setTimeout> | null = null;
+  private completionPending = false;
   private onComplete: BattleCompleteHandler | null = null;
 
   constructor(
@@ -28,8 +28,8 @@ export class BattleSession {
     return this.activeScene !== null;
   }
 
-  update(): void {
-    this.activeScene?.update();
+  update(deltaMs: number): void {
+    this.activeScene?.update(deltaMs);
   }
 
   start(enemyIds: readonly string[], onComplete: BattleCompleteHandler): boolean {
@@ -43,8 +43,9 @@ export class BattleSession {
 
     this.onComplete = onComplete;
     this.battleEndHandler = (event) => {
-      if (event.type !== 'battle_ended' || this.completionTimer !== null) return;
-      this.completionTimer = setTimeout(() => this.finish(event.result), 1500);
+      if (event.type !== 'battle_ended' || this.completionPending) return;
+      this.completionPending = true;
+      void this.finishAfterPresentation(event.result);
     };
     this.ctx.event_bus.subscribeAll(this.battleEndHandler);
 
@@ -55,11 +56,18 @@ export class BattleSession {
     return true;
   }
 
+  private async finishAfterPresentation(outcome: BattleOutcome): Promise<void> {
+    // Let every event subscriber translate battle_ended into presentation cues.
+    await Promise.resolve();
+    await this.activeScene?.waitForPresentation();
+    this.finish(outcome);
+  }
+
   private finish(outcome: BattleOutcome): void {
     const scene = this.activeScene;
     if (!scene) return;
 
-    this.completionTimer = null;
+    this.completionPending = false;
     this.engine.endBattle(outcome);
     this.factory.cleanupBattle(this.ctx);
 

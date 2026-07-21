@@ -8,13 +8,14 @@ Guidance for coding agents working in this repository.
 npm run dev       # Start the Vite development server on port 3000
 npm run dev:ui    # Alias of npm run dev
 npm start         # Alias of npm run dev
+npm test          # Run deterministic tests with Node's built-in test runner
 npm run check     # Type-check with tsc --noEmit
 npm run build     # Create the production bundle in dist/
 ```
 
-There is currently no automated test suite. Run `npm run check` for all code
-changes and `npm run build` for changes that affect the application entry,
-bundling, or UI.
+The automated suite currently covers presentation scheduling. Domain coverage is
+still missing. Run `npm test` and `npm run check` for all code changes, plus
+`npm run build` for changes that affect the application entry, bundling, or UI.
 
 ## Project Overview
 
@@ -205,8 +206,13 @@ scaled to the viewport.
 - `PixiApp` initializes the canvas and scaling.
 - `MapScene`, `EncounterScene`, and `BattleScene` render the active workflow.
 - `EventBridge` maps domain events to `BattleScene` dirty flags and VFX.
+- `BattlePresentationController` maps semantic domain events to scene-local
+  animation clips. `UIAnimationQueue` sequences clips without making the domain
+  `ActionQueue` asynchronous.
 - Battle components rebuild from the current `GameContext` when their area is
-  dirty; they do not maintain a second gameplay state store.
+  dirty. Temporary visual snapshots may lag behind `GameContext` while an
+  animation is playing, but are reconciled when the presentation queue becomes
+  idle and never act as gameplay state.
 
 UI interaction should call `BattleEngine` or application callbacks. Do not
 mutate domain entities directly from a Pixi component. Every subscription or
@@ -230,3 +236,4 @@ global DOM listener added by a scene/component must have a matching teardown.
 | `src/card/`, `src/power/`, `src/items/` | Core domain models |
 | `src/data/` | Content definitions and registries |
 | `src/ui/` | Pixi scenes, components, layout, and VFX |
+| `BATTLE_UI_ANIMATION.md` | Battle presentation queue, event mapping, extension, and lifecycle guidance |

@@ -78,6 +78,8 @@ export interface AttackedEvent extends GameEvent {
   readonly damageDealt: number;
   readonly blocked: number;
   readonly hpLost: number;
+  readonly remainingHp: number;
+  readonly remainingBlock: number;
 }
 
 export interface DamageTakenEvent extends GameEvent {
@@ -85,12 +87,17 @@ export interface DamageTakenEvent extends GameEvent {
   readonly target: Character;
   readonly amount: number;
   readonly damageType: string;
+  readonly blocked: number;
+  readonly remainingHp: number;
+  readonly remainingBlock: number;
 }
 
 export interface HpLostEvent extends GameEvent {
   readonly type: 'hp_lost';
   readonly character: Character;
   readonly amount: number;
+  readonly lossType: 'attack' | 'indirect' | 'hp_loss';
+  readonly remainingHp: number;
 }
 
 export interface EnemyKilledEvent extends GameEvent {
@@ -151,6 +158,7 @@ export interface BlockGainedEvent extends GameEvent {
   readonly type: 'block_gained';
   readonly character: Character;
   readonly amount: number;
+  readonly totalBlock: number;
 }
 
 // ── Item events ───────────────────────────────────────────

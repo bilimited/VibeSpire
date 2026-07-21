@@ -2,6 +2,7 @@
 import { COLORS } from '../colors';
 import { ENEMY_PANEL, TYPO } from '../../layout';
 import type { Enemy } from '../../../character/enemy';
+import type { CharacterVisualState } from '../../presentation/BattlePresentationTypes';
 
 /** Renders a single enemy's HP bar, block, intent, and powers. */
 export class EnemyStats extends Container {
@@ -12,9 +13,13 @@ export class EnemyStats extends Container {
     this.enemy = enemy;
   }
 
-  refresh(): void {
+  refresh(visual?: CharacterVisualState): void {
     this.removeChildren();
     const e = this.enemy;
+    const hp = visual?.hp ?? e.hp;
+    const maxHp = visual?.maxHp ?? e.maxHp;
+    const block = visual?.block ?? e.block;
+    const alive = visual?.alive ?? e.isAlive;
 
     const NAME_STYLE = new TextStyle({ ...TYPO.enemyName, fill: 0xff6666 });
     const STAT_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textPrimary });
@@ -32,16 +37,16 @@ export class EnemyStats extends Container {
 
     let cx = padX;
     let cy = padY;
-    const alpha = e.isAlive ? 1 : 0.4;
+    const alpha = alive ? 1 : 0.4;
 
     // Name
-    const name = new Text({ text: e.name, style: e.isAlive ? NAME_STYLE : DEAD_STYLE });
+    const name = new Text({ text: e.name, style: alive ? NAME_STYLE : DEAD_STYLE });
     name.x = cx;
     name.y = cy;
     name.alpha = alpha;
     this.addChild(name);
 
-    if (!e.isAlive) {
+    if (!alive) {
       const deadLabel = new Text({ text: '[阵亡]', style: new TextStyle({ ...TYPO.deadLabel, fill: 0xcc3333 }) });
       deadLabel.x = cx + 80;
       deadLabel.y = cy + 1;
@@ -58,7 +63,7 @@ export class EnemyStats extends Container {
     hpBg.alpha = alpha;
     this.addChild(hpBg);
 
-    const hpRatio = Math.max(0, e.hp / e.maxHp);
+    const hpRatio = Math.max(0, hp / maxHp);
     if (hpRatio > 0) {
       const hpFill = new Graphics();
       hpFill.roundRect(cx, cy, barW * hpRatio, barH, 3).fill(COLORS.hpBarFill);
@@ -67,7 +72,7 @@ export class EnemyStats extends Container {
     }
 
     const hpText = new Text({
-      text: `HP ${Math.max(0, e.hp)}/${e.maxHp}`,
+      text: `HP ${Math.max(0, hp)}/${maxHp}`,
       style: new TextStyle({ ...TYPO.powerText, fill: COLORS.hpText }),
     });
     hpText.x = cx;
@@ -78,9 +83,9 @@ export class EnemyStats extends Container {
     cy += barH + 6;
 
     // Block
-    if (e.block > 0) {
+    if (block > 0) {
       const blockText = new Text({
-        text: `格挡 ${e.block}`,
+        text: `格挡 ${block}`,
         style: new TextStyle({ ...TYPO.statSmall, fill: COLORS.blockText }),
       });
       blockText.x = cx;

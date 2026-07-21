@@ -2,6 +2,7 @@
 import { COLORS } from '../colors';
 import { COMPANION_PANEL, TYPO } from '../../layout';
 import type { Companion } from '../../../character/companion';
+import type { CharacterVisualState } from '../../presentation/BattlePresentationTypes';
 
 /** Renders a single companion's HP bar, block, intent, and powers. */
 export class CompanionStats extends Container {
@@ -12,9 +13,13 @@ export class CompanionStats extends Container {
     this.companion = companion;
   }
 
-  refresh(): void {
+  refresh(visual?: CharacterVisualState): void {
     this.removeChildren();
     const c = this.companion;
+    const hp = visual?.hp ?? c.hp;
+    const maxHp = visual?.maxHp ?? c.maxHp;
+    const block = visual?.block ?? c.block;
+    const alive = visual?.alive ?? c.isAlive;
 
     const NAME_STYLE = new TextStyle({ ...TYPO.enemyName, fill: 0x66ff66 });
     const STAT_STYLE = new TextStyle({ ...TYPO.statSmall, fill: COLORS.textPrimary });
@@ -32,16 +37,16 @@ export class CompanionStats extends Container {
 
     let cx = padX;
     let cy = padY;
-    const alpha = c.isAlive ? 1 : 0.4;
+    const alpha = alive ? 1 : 0.4;
 
     // Name
-    const name = new Text({ text: c.name, style: c.isAlive ? NAME_STYLE : DEAD_STYLE });
+    const name = new Text({ text: c.name, style: alive ? NAME_STYLE : DEAD_STYLE });
     name.x = cx;
     name.y = cy;
     name.alpha = alpha;
     this.addChild(name);
 
-    if (!c.isAlive) {
+    if (!alive) {
       const deadLabel = new Text({
         text: '[阵亡]',
         style: new TextStyle({ ...TYPO.deadLabel, fill: 0xcc3333 }),
@@ -61,7 +66,7 @@ export class CompanionStats extends Container {
     hpBg.alpha = alpha;
     this.addChild(hpBg);
 
-    const hpRatio = Math.max(0, c.hp / c.maxHp);
+    const hpRatio = Math.max(0, hp / maxHp);
     if (hpRatio > 0) {
       const hpFill = new Graphics();
       hpFill.roundRect(cx, cy, barW * hpRatio, barH, 3).fill(COLORS.hpBarFill);
@@ -70,7 +75,7 @@ export class CompanionStats extends Container {
     }
 
     const hpText = new Text({
-      text: `HP ${Math.max(0, c.hp)}/${c.maxHp}`,
+      text: `HP ${Math.max(0, hp)}/${maxHp}`,
       style: new TextStyle({ ...TYPO.powerText, fill: COLORS.hpText }),
     });
     hpText.x = cx;
@@ -81,9 +86,9 @@ export class CompanionStats extends Container {
     cy += barH + 6;
 
     // Block
-    if (c.block > 0) {
+    if (block > 0) {
       const blockText = new Text({
-        text: `格挡 ${c.block}`,
+        text: `格挡 ${block}`,
         style: new TextStyle({ ...TYPO.statSmall, fill: COLORS.blockText }),
       });
       blockText.x = cx;

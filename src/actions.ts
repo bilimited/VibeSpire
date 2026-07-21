@@ -65,11 +65,16 @@ export class DamageAction extends GameAction {
         target: this.target,
         amount: hpLost,
         damageType: this.damageType,
+        blocked,
+        remainingHp: this.target.hp,
+        remainingBlock: this.target.block,
       });
       ctx.event_bus.publish({
         type: 'hp_lost',
         character: this.target,
         amount: hpLost,
+        lossType: 'attack',
+        remainingHp: this.target.hp,
       });
     }
 
@@ -80,6 +85,8 @@ export class DamageAction extends GameAction {
       damageDealt: damage,
       blocked,
       hpLost,
+      remainingHp: this.target.hp,
+      remainingBlock: this.target.block,
     });
 
     if (!this.target.isAlive) {
@@ -124,6 +131,7 @@ export class GainBlockAction extends GameAction {
       type: 'block_gained',
       character: this.target,
       amount: amt,
+      totalBlock: this.target.block,
     });
 
     ctx.log.entry(
@@ -409,11 +417,16 @@ export class IndirectDamageAction extends GameAction {
         target: this.target,
         amount: actual,
         damageType: 'indirect',
+        blocked,
+        remainingHp: this.target.hp,
+        remainingBlock: this.target.block,
       });
       ctx.event_bus.publish({
         type: 'hp_lost',
         character: this.target,
         amount: actual,
+        lossType: 'indirect',
+        remainingHp: this.target.hp,
       });
     }
 
@@ -450,6 +463,8 @@ export class LoseHpAction extends GameAction {
       type: 'hp_lost',
       character: this.target,
       amount: this.amount,
+      lossType: 'hp_loss',
+      remainingHp: this.target.hp,
     });
 
     if (!this.target.isAlive) {

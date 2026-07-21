@@ -1,6 +1,7 @@
 import type { GameContext } from '../core/context';
 import type { AnyGameEvent } from '../events';
 import type { BattleScene } from './BattleScene';
+import { BattlePresentationController } from './presentation/BattlePresentationController';
 
 /**
  * Bridges the engine's EventBus to the Pixi.js UI layer.
@@ -11,10 +12,12 @@ export class EventBridge {
   private ctx: GameContext;
   private scene: BattleScene;
   private handler: (event: AnyGameEvent) => void;
+  private presentation: BattlePresentationController;
 
   constructor(ctx: GameContext, scene: BattleScene) {
     this.ctx = ctx;
     this.scene = scene;
+    this.presentation = new BattlePresentationController(scene);
     this.handler = (event: AnyGameEvent) => this.onEvent(event);
     ctx.event_bus.subscribeAll(this.handler);
   }
@@ -22,78 +25,40 @@ export class EventBridge {
   /** Unsubscribe from the EventBus. Call before discarding the EventBridge. */
   destroy(): void {
     this.ctx.event_bus.unsubscribeAll(this.handler);
+    this.presentation.destroy();
   }
 
   private onEvent(event: AnyGameEvent): void {
+    this.presentation.handle(event);
     switch (event.type) {
       // Card zone changes → hand + player stats may change
+      case 'card_played':
+      case 'card_added':
+        this.scene.markDirty('player_stats');
+        break;
+
       case 'card_drawn':
       case 'card_discarded':
-      case 'card_played':
       case 'card_exhausted':
       case 'card_moved':
-      case 'card_added':
       case 'card_removed':
-        this.scene.markDirty('hand');
         this.scene.markDirty('player_stats');
-        this.scene.markDirty('pile');
         break;
 
       // Combat events → stats + log
-      case 'attack_started':
       case 'damage_taken':
-        this.scene.markDirty('enemy_stats');
-        this.scene.markDirty('companion_stats');
-        this.scene.markDirty('player_stats');
         this.scene.markDirty('log');
         break;
 
-      case 'hp_lost': {
-        this.scene.markDirty('enemy_stats');
-        this.scene.markDirty('companion_stats');
-        this.scene.markDirty('player_stats');
+      case 'attack_started':
+      case 'hp_lost':
+      case 'attacked':
         this.scene.markDirty('log');
-        const pos = this.scene.getCharacterCenter(event.character);
-        if (pos) {
-          this.scene.floatingNumbers.spawnDamage(pos.x, pos.y, event.amount);
-        }
-        // Screen shake proportional to damage
-        if (event.amount >= 6) {
-          const shakeIntensity = Math.min(event.amount * 1.2, 16);
-          const shakeDuration = Math.min(14 + Math.round(event.amount * 1.5), 35);
-          this.scene.screenShake.trigger(shakeIntensity, shakeDuration);
-        }
         break;
-      }
 
-      case 'block_gained': {
-        this.scene.markDirty('enemy_stats');
-        this.scene.markDirty('companion_stats');
-        this.scene.markDirty('player_stats');
+      case 'block_gained':
         this.scene.markDirty('log');
-        const pos = this.scene.getCharacterCenter(event.character);
-        if (pos) {
-          this.scene.floatingNumbers.spawnBlock(pos.x, pos.y, event.amount);
-        }
         break;
-      }
-
-      case 'attacked': {
-        this.scene.markDirty('enemy_stats');
-        this.scene.markDirty('companion_stats');
-        this.scene.markDirty('player_stats');
-        this.scene.markDirty('log');
-        // Show "格挡!" indicator when damage is fully absorbed by block
-        if (event.hpLost === 0 && event.damageDealt > 0) {
-          const pos = this.scene.getCharacterCenter(event.target);
-          if (pos) {
-            this.scene.floatingNumbers.spawnBlocked(pos.x, pos.y);
-          }
-          // Light shake for fully-blocked hit
-          this.scene.screenShake.trigger(5, 14);
-        }
-        break;
-      }
 
       // Turn boundaries → everything
       case 'turn_started':
@@ -101,9 +66,7 @@ export class EventBridge {
         this.scene.markDirty('player_stats');
         this.scene.markDirty('enemy_stats');
         this.scene.markDirty('companion_stats');
-        this.scene.markDirty('hand');
         this.scene.markDirty('log');
-        this.scene.markDirty('pile');
         break;
 
       // Energy change
@@ -121,11 +84,7 @@ export class EventBridge {
 
       // Enemy death
       case 'enemy_killed':
-        this.scene.markDirty('enemy_stats');
-        this.scene.markDirty('companion_stats');
         this.scene.markDirty('log');
-        // Strong shake on kill
-        this.scene.screenShake.trigger(14, 30);
         break;
 
       // Battle lifecycle
@@ -139,7 +98,6 @@ export class EventBridge {
         break;
 
       case 'battle_ended':
-        this.scene.markDirty('modal');
         break;
 
       // Item events

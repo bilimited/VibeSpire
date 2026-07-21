@@ -25,8 +25,8 @@ export class ScreenShake {
   private originY: number;
 
   private intensity = 0;
-  private duration = 0;
-  private elapsed = 0;
+  private durationMs = 0;
+  private elapsedMs = 0;
 
   constructor(target: Container) {
     this.target = target;
@@ -36,7 +36,7 @@ export class ScreenShake {
 
   /** Whether a shake is currently active. */
   get isActive(): boolean {
-    return this.elapsed < this.duration;
+    return this.elapsedMs < this.durationMs;
   }
 
   /**
@@ -44,18 +44,18 @@ export class ScreenShake {
    * intensity = max(current, new), duration = max(current remaining, new).
    *
    * @param intensity  Max pixel offset in either axis.
-   * @param duration   Number of frames the shake lasts (60 fps ≈ 1s = 60 frames).
+   * @param durationMs Number of milliseconds the shake lasts.
    */
-  trigger(intensity: number, duration: number): void {
+  trigger(intensity: number, durationMs: number): void {
     const remainingIntensity = this.isActive
-      ? this.intensity * (1 - this.elapsed / this.duration) ** 2
+      ? this.intensity * (1 - this.elapsedMs / this.durationMs) ** 2
       : 0;
 
     // Merge: pick the stronger of current remaining vs new
     if (intensity >= remainingIntensity) {
       this.intensity = intensity;
-      this.duration = duration;
-      this.elapsed = 0;
+      this.durationMs = durationMs;
+      this.elapsedMs = 0;
     }
     // else: current shake is still stronger, let it finish
   }
@@ -67,7 +67,7 @@ export class ScreenShake {
    * frequencies to create a continuous, chaotic displacement that
    * never quite repeats — much more natural than per-frame random.
    */
-  update(): void {
+  update(deltaMs: number): void {
     if (!this.isActive) {
       // Idle — ensure we're at origin (belt-and-suspenders)
       if (this.target.x !== this.originX || this.target.y !== this.originY) {
@@ -77,8 +77,8 @@ export class ScreenShake {
       return;
     }
 
-    this.elapsed++;
-    const t = this.elapsed / this.duration;
+    this.elapsedMs += deltaMs;
+    const t = Math.min(1, this.elapsedMs / this.durationMs);
 
     // Quadratic decay for a fast falloff that feels punchy
     const decay = (1 - t) ** 2;
@@ -87,7 +87,7 @@ export class ScreenShake {
     // Multi-frequency sine-wave shake.
     // Incommensurate frequencies (not integer multiples) so the
     // superposition never exactly repeats → natural, chaotic rumble.
-    const e = this.elapsed;
+    const e = this.elapsedMs / (1000 / 60);
     const ox =
       Math.sin(e * 0.73) * current * 0.7 +
       Math.cos(e * 1.37) * current * 0.5 +
@@ -99,5 +99,11 @@ export class ScreenShake {
 
     this.target.x = this.originX + ox;
     this.target.y = this.originY + oy;
+  }
+
+  reset(): void {
+    this.elapsedMs = this.durationMs;
+    this.target.x = this.originX;
+    this.target.y = this.originY;
   }
 }

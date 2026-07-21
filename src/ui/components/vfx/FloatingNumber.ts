@@ -14,7 +14,7 @@ export interface FloatingNumConfig {
   color: number;
   /** Font size in px. Default 24. */
   fontSize?: number;
-  /** Animation duration in frames (60fps). Default 45. */
+  /** Animation duration in milliseconds. */
   duration?: number;
   /** Total vertical rise distance in px. Default 40. */
   riseDistance?: number;
@@ -30,7 +30,7 @@ export interface FloatingNumConfig {
  */
 class FloatingNumber {
   private display: Text;
-  private elapsed = 0;
+  private elapsedMs = 0;
   private duration: number;
   private startY: number;
   private riseDistance: number;
@@ -39,7 +39,7 @@ class FloatingNumber {
   private readonly FADE_START = 0.55;
 
   constructor(cfg: FloatingNumConfig, container: Container) {
-    this.duration = cfg.duration ?? 65;
+    this.duration = cfg.duration ?? 700;
     this.startY = cfg.y;
     this.riseDistance = cfg.riseDistance ?? 40;
 
@@ -64,9 +64,9 @@ class FloatingNumber {
    * Advance one frame. Returns `true` if still alive, `false` when expired
    * (caller should remove from active list).
    */
-  update(): boolean {
-    this.elapsed++;
-    const t = this.elapsed / this.duration;
+  update(deltaMs: number): boolean {
+    this.elapsedMs += deltaMs;
+    const t = this.elapsedMs / this.duration;
 
     // Y: ease-out rise during first phase, then hold at peak
     if (t <= this.RISE_END) {
@@ -81,7 +81,7 @@ class FloatingNumber {
       this.display.alpha = Math.max(0, 1 - (t - this.FADE_START) / (1 - this.FADE_START));
     }
 
-    if (this.elapsed >= this.duration) {
+    if (this.elapsedMs >= this.duration) {
       this.display.removeFromParent();
       this.display.destroy();
       return false;
@@ -127,7 +127,7 @@ export class FloatingNumberManager {
       text: `-${amount}`,
       color: isHeavy ? 0xff2222 : 0xff5555,
       fontSize: isHeavy ? 30 : 22,
-      duration: isHeavy ? 80 : 60,
+      duration: isHeavy ? 900 : 700,
       riseDistance: isHeavy ? 55 : 38,
     });
   }
@@ -140,7 +140,7 @@ export class FloatingNumberManager {
       text: `+${amount} 格挡`,
       color: 0x66aadd,
       fontSize: 20,
-      duration: 60,
+      duration: 700,
       riseDistance: 30,
     });
   }
@@ -153,13 +153,18 @@ export class FloatingNumberManager {
       text: '格挡!',
       color: 0x88ccff,
       fontSize: 22,
-      duration: 50,
+      duration: 600,
       riseDistance: 30,
     });
   }
 
   /** Advance all active numbers. Call every ticker frame. */
-  update(): void {
-    this.numbers = this.numbers.filter((n) => n.update());
+  update(deltaMs: number): void {
+    this.numbers = this.numbers.filter((n) => n.update(deltaMs));
+  }
+
+  destroy(): void {
+    this.container.removeChildren().forEach((child) => child.destroy());
+    this.numbers = [];
   }
 }

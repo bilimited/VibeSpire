@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import { BattlePhase } from '../battle/state';
-import { TargetType } from '../card/enums';
+import { CardZone, TargetType } from '../card/enums';
 import { BattleEngine } from '../battle/engine';
 import type { GameContext } from '../core/context';
 import type { CardInstance } from '../card/instance';
@@ -22,11 +22,25 @@ import { InventoryPanel } from './components/battle/InventoryPanel';
 import type { InventoryPanelCallbacks } from './components/battle/InventoryPanel';
 import type { PlayerPrompt, ChoiceResult } from '../core/prompt';
 import { PromptType } from '../core/prompt';
-import { REGIONS, ENEMY_PANEL, COMPANION_PANEL, PLAYER_STATS, INV_BTN } from './layout';
+import {
+  CARD,
+  DESIGN_W,
+  REGIONS,
+  ENEMY_PANEL,
+  COMPANION_PANEL,
+  PLAYER_STATS,
+  INV_BTN,
+} from './layout';
 import { FloatingNumberManager } from './components/vfx/FloatingNumber';
 import { ScreenShake } from './components/vfx/ScreenShake';
 import { COLORS } from './components/colors';
 import { getEquippedItems } from '../items/inventory_slots';
+import { createCardGraphic } from './components/battle/CardRenderer';
+import { UIAnimationQueue, type UIAnimationClip } from './animation/UIAnimationQueue';
+import {
+  snapshotCharacter,
+  type CharacterVisualState,
+} from './presentation/BattlePresentationTypes';
 
 
 export type DirtyArea =
@@ -41,6 +55,7 @@ export type DirtyArea =
 
 export class BattleScene {
   readonly container: Container;
+  readonly worldLayer: Container;
   readonly enemyArea: Container;
   readonly companionArea: Container;
   readonly playerArea: Container;
@@ -50,6 +65,9 @@ export class BattleScene {
   private ctx: GameContext | null = null;
   private engine: BattleEngine | null = null;
   private dirtyFlags = new Set<DirtyArea>();
+  private visualStates = new Map<Character, CharacterVisualState>();
+  private engineCommandInFlight = false;
+  private animationWasBusy = false;
 
   // Components
   private playerStats: PlayerStats;
@@ -76,6 +94,7 @@ export class BattleScene {
   readonly fxLayer: Container;
   readonly floatingNumbers: FloatingNumberManager;
   readonly screenShake: ScreenShake;
+  readonly animations: UIAnimationQueue;
 
   // Interaction state
   private pendingCard: CardInstance | null = null;
@@ -86,6 +105,7 @@ export class BattleScene {
 
   constructor() {
     this.container = new Container();
+    this.worldLayer = new Container();
 
     this.enemyArea = new Container();
     this.enemyArea.x = REGIONS.enemyArea.x;
@@ -97,11 +117,11 @@ export class BattleScene {
     this.hudLayer = new Container();
     this.modalLayer = new Container();
 
-    this.container.addChild(this.enemyArea);
-    this.container.addChild(this.companionArea);
-    this.container.addChild(this.playerArea);
+    this.worldLayer.addChild(this.enemyArea);
+    this.worldLayer.addChild(this.companionArea);
+    this.worldLayer.addChild(this.playerArea);
+    this.container.addChild(this.worldLayer);
     this.container.addChild(this.hudLayer);
-    this.container.addChild(this.modalLayer);
 
     // Phase 3 components
     this.playerStats = new PlayerStats();
@@ -173,13 +193,15 @@ export class BattleScene {
 
     // Highlight overlay (rendered above all panels)
     this.highlightGfx = new Graphics();
-    this.container.addChild(this.highlightGfx);
+    this.worldLayer.addChild(this.highlightGfx);
 
     // FX layer (floating numbers, topmost)
     this.fxLayer = new Container();
     this.container.addChild(this.fxLayer);
+    this.container.addChild(this.modalLayer);
     this.floatingNumbers = new FloatingNumberManager(this.fxLayer);
-    this.screenShake = new ScreenShake(this.container);
+    this.screenShake = new ScreenShake(this.worldLayer);
+    this.animations = new UIAnimationQueue();
 
     // Keyboard shortcuts
     this.setupKeyboard();
@@ -192,6 +214,14 @@ export class BattleScene {
 
   setContext(ctx: GameContext): void {
     this.ctx = ctx;
+    this.visualStates.clear();
+    this.visualStates.set(ctx.player, snapshotCharacter(ctx.player));
+    for (const enemy of ctx.enemies) {
+      this.visualStates.set(enemy, snapshotCharacter(enemy));
+    }
+    for (const companion of ctx.companions) {
+      this.visualStates.set(companion, snapshotCharacter(companion));
+    }
 
     // Subscribe to log entries for dirty-flag-driven re-render
     this.battleLog.setContext(ctx);
@@ -204,6 +234,8 @@ export class BattleScene {
 
     // Register prompt handler for PendingChoiceAction / WaitForContinueAction
     engine.setPromptHandler(async (prompt: PlayerPrompt): Promise<ChoiceResult> => {
+      await this.animations.whenIdle();
+      this.reconcilePresentation();
       if (prompt.promptType === PromptType.CONTINUE) {
         await this.continueOverlay.showPrompt(prompt.message);
         return { prompt, chosenCards: [] };
@@ -216,7 +248,11 @@ export class BattleScene {
     this.dirtyFlags.add(area);
   }
 
-  update(): void {
+  get isInteractionLocked(): boolean {
+    return this.engineCommandInFlight || this.animations.isBusy;
+  }
+
+  update(deltaMs: number = 1000 / 60): void {
     if (!this.ctx) return;
 
     if (this.dirtyFlags.size > 0) {
@@ -251,12 +287,19 @@ export class BattleScene {
       this.dirtyFlags.clear();
     }
 
-    // Advance floating number animations
-    this.floatingNumbers.update();
-    this.screenShake.update();
+    this.animations.update(deltaMs);
+    this.floatingNumbers.update(deltaMs);
+    this.screenShake.update(deltaMs);
+
+    if (this.animationWasBusy && !this.animations.isBusy) {
+      this.reconcilePresentation();
+    }
+    this.animationWasBusy = this.animations.isBusy;
 
     // Update button enabled state based on current phase
-    this.endTurnBtn.enabled = this.ctx.battle_state.isPlayerTurn;
+    this.endTurnBtn.enabled =
+      this.ctx.battle_state.isPlayerTurn && !this.isInteractionLocked;
+    this.handArea.setInteractionEnabled(!this.isInteractionLocked);
 
     // Highlight active character panel during pause
     this.updateHighlight();
@@ -301,8 +344,96 @@ export class BattleScene {
     return null;
   }
 
+  getCharacterDisplay(character: Character): Container | null {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    if (character === ctx.player) return this.playerStats;
+    const enemyIndex = ctx.enemies.indexOf(character as any);
+    if (enemyIndex >= 0) return this.enemyPanels[enemyIndex] ?? null;
+    const companionIndex = ctx.companions.indexOf(character as any);
+    if (companionIndex >= 0) return this.companionPanels[companionIndex] ?? null;
+    return null;
+  }
+
+  getCharacterVisualState(character: Character): CharacterVisualState {
+    return this.visualStates.get(character) ?? snapshotCharacter(character);
+  }
+
+  setCharacterVisualState(
+    character: Character,
+    state: CharacterVisualState,
+  ): void {
+    this.visualStates.set(character, state);
+    if (!this.ctx) return;
+    if (character === this.ctx.player) this.markDirty('player_stats');
+    else if (this.ctx.enemies.includes(character as any)) this.markDirty('enemy_stats');
+    else if (this.ctx.companions.includes(character as any)) this.markDirty('companion_stats');
+  }
+
+  createPlayedCardGhost(card: CardInstance): Container | null {
+    const position = this.handArea.getCardScreenPosition(card);
+    if (!position) return null;
+    const ghost = createCardGraphic(card.definition, card.currentCost, true);
+    ghost.x = position.x;
+    ghost.y = position.y;
+    this.fxLayer.addChild(ghost);
+    this.handArea.removeCardView(card);
+    return ghost;
+  }
+
+  getCardDestination(zone: CardZone): { x: number; y: number } {
+    switch (zone) {
+      case CardZone.EXHAUST_PILE:
+        return { x: REGIONS.pileButtons.x.exhaust, y: REGIONS.pileButtons.y };
+      case CardZone.REMOVED:
+        return { x: DESIGN_W / 2, y: -CARD.h };
+      default:
+        return { x: REGIONS.pileButtons.x.discard, y: REGIONS.pileButtons.y };
+    }
+  }
+
+  createHandReconcileAnimation(fromDrawPile: boolean = false): UIAnimationClip {
+    if (!this.ctx) throw new Error('BattleScene: context not set');
+    return this.handArea.createReconcileAnimation(
+      [...this.ctx.player.hand],
+      this.ctx.player.energy,
+      180,
+      fromDrawPile
+        ? { x: REGIONS.pileButtons.x.draw, y: REGIONS.pileButtons.y }
+        : undefined,
+    );
+  }
+
+  async waitForPresentation(): Promise<void> {
+    await this.animations.whenIdle();
+    this.reconcilePresentation();
+  }
+
+  skipPresentation(): void {
+    this.animations.finishAll();
+    this.reconcilePresentation();
+  }
+
+  reconcilePresentation(): void {
+    if (!this.ctx) return;
+    this.visualStates.clear();
+    this.visualStates.set(this.ctx.player, snapshotCharacter(this.ctx.player));
+    for (const enemy of this.ctx.enemies) {
+      this.visualStates.set(enemy, snapshotCharacter(enemy));
+    }
+    for (const companion of this.ctx.companions) {
+      this.visualStates.set(companion, snapshotCharacter(companion));
+    }
+    this.markDirty('player_stats');
+    this.markDirty('enemy_stats');
+    this.markDirty('companion_stats');
+    this.markDirty('hand');
+    this.markDirty('pile');
+  }
+
   private refreshPlayerStats(): void {
-    this.playerStats.refresh(this.ctx!.player);
+    const player = this.ctx!.player;
+    this.playerStats.refresh(player, this.visualStates.get(player));
   }
 
   private refreshEnemyStats(): void {
@@ -321,7 +452,8 @@ export class BattleScene {
     }
 
     for (const panel of this.enemyPanels) {
-      panel.refresh();
+      const index = this.enemyPanels.indexOf(panel);
+      panel.refresh(this.visualStates.get(enemies[index]!));
     }
   }
 
@@ -341,7 +473,8 @@ export class BattleScene {
     }
 
     for (const panel of this.companionPanels) {
-      panel.refresh();
+      const index = this.companionPanels.indexOf(panel);
+      panel.refresh(this.visualStates.get(companions[index]!));
     }
   }
 
@@ -414,6 +547,7 @@ export class BattleScene {
 
   private toggleInventory(): void {
     if (!this.ctx || !this.engine) return;
+    if (this.isInteractionLocked) return;
     // Only allow item use during player turn
     if (!this.ctx.battle_state.isPlayerTurn) return;
     if (this.inventoryPanel.isOpen) {
@@ -422,11 +556,8 @@ export class BattleScene {
     }
     const callbacks: InventoryPanelCallbacks = {
       onUseItem: (uid) => {
-        this.engine!.useItem(uid);
-        this.markDirty('player_stats');
-        this.markDirty('inventory');
-        this.markDirty('log');
         this.inventoryPanel.hide();
+        void this.useItem(uid);
       },
       onClose: () => {
         // Panel closed
@@ -437,6 +568,7 @@ export class BattleScene {
 
   private showPile(pile: 'draw' | 'discard' | 'exhaust'): void {
     if (!this.ctx) return;
+    if (this.isInteractionLocked) return;
     const player = this.ctx.player;
     let cards: CardInstance[];
     let title: string;
@@ -473,6 +605,7 @@ export class BattleScene {
 
   private handleCardClick(card: CardInstance): void {
     if (!this.ctx || !this.engine) return;
+    if (this.isInteractionLocked) return;
     if (!this.ctx.battle_state.isPlayerTurn) return;
     if (!card.definition.playable) return;
     if (card.currentCost > this.ctx.player.energy) return;
@@ -529,18 +662,30 @@ export class BattleScene {
     card: CardInstance,
     target: Character | null = null,
   ): Promise<void> {
-    if (!this.engine) return;
+    if (!this.engine || this.isInteractionLocked) return;
+    this.engineCommandInFlight = true;
     try {
       await this.engine.playCard(card, target);
-      // After playCard returns, events have been fired.
-      // Mark everything dirty to ensure full refresh.
-      this.markDirty('player_stats');
-      this.markDirty('enemy_stats');
-      this.markDirty('hand');
-      this.markDirty('log');
-      this.markDirty('pile');
+      await this.animations.whenIdle();
+      this.reconcilePresentation();
     } catch (err) {
       console.error('Error playing card:', err);
+    } finally {
+      this.engineCommandInFlight = false;
+    }
+  }
+
+  private async useItem(uid: string): Promise<void> {
+    if (!this.engine || this.isInteractionLocked) return;
+    this.engineCommandInFlight = true;
+    try {
+      this.engine.useItem(uid);
+      await this.animations.whenIdle();
+      this.reconcilePresentation();
+      this.markDirty('inventory');
+      this.markDirty('log');
+    } finally {
+      this.engineCommandInFlight = false;
     }
   }
 
@@ -549,7 +694,15 @@ export class BattleScene {
   private async handleEndTurn(): Promise<void> {
     if (!this.engine) return;
     if (!this.ctx!.battle_state.isPlayerTurn) return;
-    await this.engine.endPlayerTurn();
+    if (this.isInteractionLocked) return;
+    this.engineCommandInFlight = true;
+    try {
+      await this.engine.endPlayerTurn();
+      await this.animations.whenIdle();
+      this.reconcilePresentation();
+    } finally {
+      this.engineCommandInFlight = false;
+    }
     // After endPlayerTurn returns, enemy turns have executed
     // (possibly with "continue" pauses between them) and
     // startPlayerTurn has been called (if battle isn't over).
@@ -564,6 +717,9 @@ export class BattleScene {
    * memory leaks and duplicate event handling.
    */
   destroy(): void {
+    this.animations.destroy();
+    this.floatingNumbers.destroy();
+    this.screenShake.reset();
     // Unregister keyboard listener
     if (this.keydownHandler) {
       window.removeEventListener('keydown', this.keydownHandler);
@@ -588,6 +744,10 @@ export class BattleScene {
 
       // Escape to cancel targeting or close modals
       if (e.key === 'Escape') {
+        if (this.animations.isBusy) {
+          this.skipPresentation();
+          return;
+        }
         if (this.pendingCard) {
           this.cancelTargeting();
           return;

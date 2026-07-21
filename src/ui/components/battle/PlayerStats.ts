@@ -3,6 +3,7 @@ import { COLORS } from '../colors';
 import { REGIONS, PLAYER_STATS, TYPO } from '../../layout';
 import type { Player } from '../../../character/player';
 import { EquipmentView } from './EquipmentView';
+import type { CharacterVisualState } from '../../presentation/BattlePresentationTypes';
 
 /** Renders player HP bar, block, energy orbs, and power list. */
 export class PlayerStats extends Container {
@@ -12,8 +13,11 @@ export class PlayerStats extends Container {
     this.y = REGIONS.playerStats.y;
   }
 
-  refresh(player: Player): void {
+  refresh(player: Player, visual?: CharacterVisualState): void {
     this.removeChildren();
+    const hp = visual?.hp ?? player.hp;
+    const maxHp = visual?.maxHp ?? player.maxHp;
+    const block = visual?.block ?? player.block;
 
     const NAME_STYLE = new TextStyle({ ...TYPO.playerName, fill: COLORS.textPrimary });
     const STAT_STYLE = new TextStyle({ ...TYPO.statText, fill: COLORS.textPrimary });
@@ -32,7 +36,7 @@ export class PlayerStats extends Container {
     hpBg.roundRect(0, hpBarY, hpBarW, hpBarH, 3).fill(COLORS.hpBarBg);
     this.addChild(hpBg);
 
-    const hpRatio = Math.max(0, player.hp / player.maxHp);
+    const hpRatio = Math.max(0, hp / maxHp);
     if (hpRatio > 0) {
       const hpFill = new Graphics();
       hpFill.roundRect(0, hpBarY, hpBarW * hpRatio, hpBarH, 3).fill(COLORS.hpBarFill);
@@ -40,7 +44,7 @@ export class PlayerStats extends Container {
     }
 
     const hpText = new Text({
-      text: `HP ${player.hp}/${player.maxHp}`,
+      text: `HP ${Math.max(0, hp)}/${maxHp}`,
       style: new TextStyle({ ...TYPO.statSmall, fill: COLORS.hpText }),
     });
     hpText.x = hpBarW + 10;
@@ -49,7 +53,7 @@ export class PlayerStats extends Container {
 
     // Block (only show if > 0)
     let nextY = hpBarY + hpBarH + 6;
-    if (player.block > 0) {
+    if (block > 0) {
       const { h: blockH, maxVisual } = PLAYER_STATS.blockBar;
 
       const blockBg = new Graphics();
@@ -57,11 +61,11 @@ export class PlayerStats extends Container {
       this.addChild(blockBg);
 
       const blockFill = new Graphics();
-      blockFill.roundRect(0, nextY, hpBarW * Math.min(1, player.block / maxVisual), blockH, 2).fill(COLORS.blockBarFill);
+      blockFill.roundRect(0, nextY, hpBarW * Math.min(1, block / maxVisual), blockH, 2).fill(COLORS.blockBarFill);
       this.addChild(blockFill);
 
       const blockText = new Text({
-        text: `格挡 ${player.block}`,
+        text: `格挡 ${block}`,
         style: new TextStyle({ ...TYPO.powerText, fill: COLORS.blockText }),
       });
       blockText.x = hpBarW + 10;
