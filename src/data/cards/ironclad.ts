@@ -22,8 +22,8 @@ import { CardColor, CardRegistry } from './registry';
 export const STRIKE_DEF = new CardDefinition({
   cardId: 'strike', name: '打击', baseCost: 1,
   cardType: CardType.ATTACK, targetType: TargetType.SINGLE_ENEMY,
-  description: '造成 6 点伤害',
-  effects: [new DamageEffect(6)],
+  description: '造成 5 点伤害',
+  effects: [new DamageEffect(5)],
 });
 
 export const DEFEND_DEF = new CardDefinition({

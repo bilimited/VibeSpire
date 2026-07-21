@@ -12,6 +12,8 @@ import { createEnemyRegistry, createCompanionRegistry, createChapter1EnemyPool, 
 import type { EnemyPool, EncounterRegistry, EncounterOutcome, EncounterChoice } from '../data/index';
 import { ConditionType, OutcomeType } from '../data/index';
 import type { ItemRegistry } from '../data/items';
+import { CommandInterpreter, gameCommandHandlers } from '../core/command';
+import type { CommandContext } from '../core/command';
 
 import { createDefaultMap } from '../map/defaults';
 import { MapNodeType } from '../map/types';
@@ -22,12 +24,9 @@ import type { DeckEntry, SerializedItem } from '../run/state';
 import { Random } from '../core/random';
 import type { CardRegistry } from '../data/cards/registry';
 import type { CompanionRegistry } from '../data/companions/registry';
-import { generateUid, ItemInstance, EquippableItemInstance } from '../items/instance';
+import { generateUid } from '../items/instance';
 import { SlotType } from '../items/definitions';
-import { HealAction, LoseHpAction, ChangeMaxHpAction, AddCardAction } from '../actions';
-import { UseItemAction, EquipItemAction, UnequipItemAction, AddItemAction, RemoveItemAction } from '../items/actions';
-import { CardZone } from '../card/enums';
-import { CardInstance } from '../card/instance';
+import { UseItemAction, EquipItemAction, UnequipItemAction } from '../items/actions';
 
 import type { PixiApp } from '../ui/PixiApp';
 import type { BattleScene as BattleSceneT } from '../ui/BattleScene';
@@ -63,6 +62,7 @@ export class GameDirector {
   private battleFactory!: BattleFactory;
   private chapterPools!: Map<string, EnemyPool>;
   private encounterRegistry!: EncounterRegistry;
+  private commandInterpreter!: CommandInterpreter<EncounterOutcome, CommandContext>;
 
   // Persistent battle state (survives across individual battles)
   private persistentCtx: GameContext | null = null;
@@ -89,6 +89,7 @@ export class GameDirector {
     this.itemRegistry = createItemRegistry();
     this.battleFactory = new BattleFactory(enemyRegistry, this.companionRegistry, this.itemRegistry, this.cardRegistry);
     this.encounterRegistry = createEncounterRegistry();
+    this.commandInterpreter = new CommandInterpreter<EncounterOutcome, CommandContext>(gameCommandHandlers);
 
     // ── 1b. Create chapter enemy pools ──
     this.chapterPools = new Map();
@@ -96,8 +97,8 @@ export class GameDirector {
 
     // ── 2. Create RunState (initial deck + HP) ──
     const initialDeck: DeckEntry[] = [
-      'bash', 'heavy_strike', 'battle_trance',
-      'reckless_charge', 'rampart', 'thorns', 'burning_pact',
+      'strike', 'strike', 'strike', 'strike',
+      'defend', 'defend', 'defend', 'defend',
     ].map((cardId) => ({ cardId, upgraded: false }));
 
     this.runState = new RunState({
@@ -440,22 +441,30 @@ export class GameDirector {
       const chosen = validChoices.find((c) => c.id === chosenId);
       if (!chosen) break;
 
-      // Process outcomes
-      for (const outcome of chosen.outcomes) {
-        const signal = this.processEncounterOutcome(outcome);
-        if (signal === 'advance') {
-          currentStageId = outcome.targetStageId ?? null;
-          break;
-        }
-        if (signal === 'end_encounter') {
-          shouldEnd = true;
-          break;
-        }
-        if (signal === 'enter_battle') {
+      // Process outcomes through the command interpreter (RPGMaker-style)
+      if (!this.persistentCtx) break;
+
+      const result = this.commandInterpreter.run(chosen.outcomes, {
+        ctx: this.persistentCtx,
+        runState: this.runState,
+        cardRegistry: this.cardRegistry,
+        itemRegistry: this.itemRegistry,
+      });
+
+      // Sync RunState after all commands have executed
+      this.runState.syncFromContext(this.persistentCtx);
+
+      // Handle flow control signals from the interpreter
+      if (result.signal === 'jump') {
+        currentStageId = result.stoppedBy?.targetStageId ?? null;
+      } else if (result.signal === 'exit') {
+        const stoppedBy = result.stoppedBy;
+        if (stoppedBy && stoppedBy.type === OutcomeType.ENTER_BATTLE) {
           shouldEnterBattle = true;
-          pendingBattleEnemyIds = [...(outcome.enemyIds ?? [])];
-          pendingBattleName = outcome.battleName ?? '未知的战斗';
-          break;
+          pendingBattleEnemyIds = [...(stoppedBy.enemyIds ?? [])];
+          pendingBattleName = stoppedBy.battleName ?? '未知的战斗';
+        } else {
+          shouldEnd = true;
         }
       }
 
@@ -502,127 +511,6 @@ export class GameDirector {
           return true;
       }
     });
-  }
-
-  /**
-   * Process a single encounter outcome.
-   *
-   * State changes go through the Action system on the persistent GameContext
-   * (HealAction, LoseHpAction, ChangeMaxHpAction, etc.) so that Power hooks
-   * and EventBus events fire correctly even outside of battle.
-   *
-   * Gold remains a direct RunState mutation (meta-currency, not on Character).
-   */
-  private processEncounterOutcome(outcome: EncounterOutcome): 'continue' | 'end_encounter' | 'advance' | 'enter_battle' {
-    const ctx = this.persistentCtx;
-    const player = ctx?.player;
-
-    switch (outcome.type) {
-      case OutcomeType.HEAL: {
-        if (!player) break;
-        const amount = outcome.value && outcome.value >= 999 ? player.maxHp - player.hp : (outcome.value ?? 0);
-        if (amount > 0 && ctx) {
-          ctx.action_queue.push(new HealAction(player, amount));
-          ctx.action_queue.runAll(ctx);
-        }
-        break;
-      }
-      case OutcomeType.DAMAGE: {
-        if (!player || !ctx) break;
-        ctx.action_queue.push(new LoseHpAction(player, outcome.value ?? 0));
-        ctx.action_queue.runAll(ctx);
-        break;
-      }
-      case OutcomeType.GAIN_GOLD:
-        this.runState.modifyGold(outcome.value ?? 0);
-        break;
-      case OutcomeType.LOSE_GOLD:
-        this.runState.modifyGold(-(outcome.value ?? 0));
-        break;
-      case OutcomeType.GAIN_CARD: {
-        if (!outcome.cardId || !player || !ctx) break;
-        const cardDef = this.cardRegistry.get(outcome.cardId);
-        if (!cardDef) break;
-        const card = new CardInstance(cardDef);
-        ctx.action_queue.push(new AddCardAction(card, player, CardZone.DRAW_PILE));
-        ctx.action_queue.runAll(ctx);
-        // Also update RunState deck for serialization
-        this.runState.addCard(outcome.cardId, outcome.upgraded ?? false);
-        break;
-      }
-      case OutcomeType.REMOVE_CARD: {
-        if (!outcome.cardId || !player || !ctx) break;
-        // Search all card zones for a matching card
-        const zones = [player.drawPile, player.hand, player.discardPile, player.exhaustPile, player.limbo, player.removedPile];
-        for (const zone of zones) {
-          const idx = zone.findIndex((c) => c.definition.cardId === outcome.cardId);
-          if (idx !== -1) {
-            const card = zone[idx]!;
-            // Simply splice out — RemoveCardAction is for "removed from combat", but here we want permanent removal from deck
-            zone.splice(idx, 1);
-            break;
-          }
-        }
-        // Update RunState deck
-        this.runState.removeCard(outcome.cardId);
-        break;
-      }
-      case OutcomeType.UPGRADE_CARD: {
-        // Upgrade is tracked at RunState/DeckEntry level.
-        // CardInstance doesn't have an upgraded flag — card stats
-        // don't change at runtime until card upgrade is implemented.
-        if (outcome.cardId) {
-          this.runState.upgradeCard(outcome.cardId);
-        }
-        break;
-      }
-      case OutcomeType.INCREASE_MAX_HP: {
-        if (!player || !ctx) break;
-        ctx.action_queue.push(new ChangeMaxHpAction(player, outcome.value ?? 0));
-        ctx.action_queue.runAll(ctx);
-        break;
-      }
-      case OutcomeType.DECREASE_MAX_HP: {
-        if (!player || !ctx) break;
-        ctx.action_queue.push(new ChangeMaxHpAction(player, -(outcome.value ?? 0)));
-        ctx.action_queue.runAll(ctx);
-        break;
-      }
-      case OutcomeType.GAIN_ITEM: {
-        if (!outcome.itemId || !player || !ctx) break;
-        const def = this.itemRegistry.get(outcome.itemId);
-        if (!def) break;
-        const item = new ItemInstance(def, generateUid());
-        ctx.action_queue.push(new AddItemAction(player, item));
-        ctx.action_queue.runAll(ctx);
-        break;
-      }
-      case OutcomeType.LOSE_ITEM: {
-        if (!outcome.itemId || !player || !ctx) break;
-        // Find first item matching itemId in inventory
-        const inv = player.inventory;
-        for (const slot of inv.items) {
-          if (slot && slot.definition.itemId === outcome.itemId) {
-            ctx.action_queue.push(new RemoveItemAction(player, slot.uid, 'dropped'));
-            ctx.action_queue.runAll(ctx);
-            break;
-          }
-        }
-        break;
-      }
-      case OutcomeType.ADVANCE:
-        return 'advance';
-      case OutcomeType.END_ENCOUNTER:
-        return 'end_encounter';
-      case OutcomeType.ENTER_BATTLE:
-        return 'enter_battle';
-    }
-
-    // Sync RunState from persistent context after each outcome
-    if (ctx) {
-      this.runState.syncFromContext(ctx);
-    }
-    return 'continue';
   }
 
   /** Start a battle triggered by an encounter outcome. */

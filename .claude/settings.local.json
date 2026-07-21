@@ -5,7 +5,11 @@
       "Bash(npx tsx *)",
       "Bash(npx tsc *)",
       "Bash(npm install *)",
-      "Bash(npx vite *)"
+      "Bash(npx vite *)",
+      "PowerShell(\\(Get-Content \"E:\\\\workshop\\\\Projects\\\\VibeSpire\\\\CLAUDE.md\" -Raw | Measure-Object -Word -Line -Character\\).Words, \\(Get-Content \"E:\\\\workshop\\\\Projects\\\\VibeSpire\\\\CLAUDE.md\" -Raw | Measure-Object -Word -Line -Character\\).Lines, \\(Get-Content \"E:\\\\workshop\\\\Projects\\\\VibeSpire\\\\CLAUDE.md\" -Raw | Measure-Object -Word -Line -Character\\).Characters)",
+      "Bash(curl -s http://localhost:3000)",
+      "Bash(kill %1)",
+      "Bash(npm run *)"
     ]
   }
 }
