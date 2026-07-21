@@ -33,11 +33,19 @@ Known architectural gaps and recommended follow-up work are tracked in
 ## Architecture
 
 ```text
-MapScene <--------> GameDirector <--------> EncounterScene / BattleScene
+                    RunBootstrap
                          |
-              persistent GameContext
-               (runtime source of truth)
+                persistent GameContext
+                 (runtime source of truth)
                          |
+MapScene <--------> GameDirector
+                         |
+               +---------+---------+
+               |                   |
+        EncounterRunner       BattleSession
+               |                   |
+        EncounterScene       BattleScene / EventBridge
+
                     BattleEngine
                          |
 CardEffect -> ActionQueue -> GameAction -> state mutation -> EventBus
@@ -49,9 +57,17 @@ CardEffect -> ActionQueue -> GameAction -> state mutation -> EventBus
 
 ### Application orchestration
 
-`src/game/GameDirector.ts` is the composition root and high-level coordinator.
-It initializes registries and run state, owns the persistent `GameContext` and
-`BattleEngine`, and transitions between map, encounter, and battle scenes.
+The application layer under `src/game` is split by lifecycle responsibility:
+
+- `RunBootstrap` creates registries, initial content, `GameContext`,
+  `BattleEngine`, `BattleFactory`, map, and chapter pools.
+- `GameDirector` only coordinates map routing, scene visibility, map inventory
+  callbacks, and map HUD refreshes.
+- `BattleSession` exclusively owns BattleScene/EventBridge creation, the
+  `battle_ended` subscription, engine start/end, and factory prepare/cleanup.
+- `EncounterRunner` exclusively owns EncounterScene, condition filtering,
+  stage iteration, and encounter command interpretation. It returns either a
+  completed result or a request to enter battle.
 
 `src/battle/factory.ts` controls the runtime lifecycle:
 
@@ -190,7 +206,10 @@ global DOM listener added by a scene/component must have a matching teardown.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/game/GameDirector.ts` | Bootstrap and map/encounter/battle coordination |
+| `src/game/RunBootstrap.ts` | Registries and default persistent run creation |
+| `src/game/GameDirector.ts` | Map routing and top-level workflow coordination |
+| `src/game/BattleSession.ts` | Per-battle scene, subscription, and cleanup lifecycle |
+| `src/game/EncounterRunner.ts` | Encounter stages, conditions, commands, and result |
 | `src/battle/engine.ts` | Turn flow, targeting, prompts, victory/defeat |
 | `src/battle/factory.ts` | Persistent context and per-battle lifecycle |
 | `src/core/context.ts` | Runtime dependency contract |
